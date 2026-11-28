@@ -36,7 +36,7 @@ license of the source tree you build against (GPLv2 overall).
 - 组织方式参考 WonderLantern 的
   [z7-qemu](https://github.com/WonderLantern/z7-qemu) 与
   [z9-qemu](https://github.com/WonderLantern/z9-qemu)；仅参考方法，未复制代码。
-- D850 专属的向量/异常表分析、`0x1035CE30` init 分析、`--e5-tables` LPAE
+- D850 专属的向量/异常表分析、`0x1037CE30` init 分析、`--e5-tables` LPAE
   夹具、`0x40028FF8` 交接结论、文档与证据，是在本仓库完成的。
 - The method, board-code skeleton and tooling conventions derive from the
   author's own [D750-QEMU](https://github.com/LuoStickmin/D750-QEMU)
@@ -45,7 +45,7 @@ license of the source tree you build against (GPLv2 overall).
   [z7-qemu](https://github.com/WonderLantern/z7-qemu) and
   [z9-qemu](https://github.com/WonderLantern/z9-qemu); method only, no code
   copied.
-- The D850-specific vector/exception analysis, the `0x1035CE30` init analysis,
+- The D850-specific vector/exception analysis, the `0x1037CE30` init analysis,
   the `--e5-tables` LPAE fixture, the `0x40028FF8` hand-off finding, docs and
   evidence were produced for this repository.
 

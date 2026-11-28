@@ -5,18 +5,19 @@
 
 | 文件 | 内容 | 关键结果 |
 |---|---|---|
-| [d850-reset.md](d850-reset.md) | 从 reset 字 `0x1037CBA8` 起跑 | 0 异常、0 MMIO；PC 弹回 0 并滑到 halt |
-| [d850-init-no-fixture.md](d850-init-no-fixture.md) | 辅助入口 `0x1035CE30`，无页表夹具 | MMU 打开后 prefetch abort；表遍历读 `0x40000000`/`0x40001000` size=8 |
+| [bootrom-base.md](bootrom-base.md) | **基址更正（2026-11-28）** | payload 基址是 `0x10020000`；本文其余页里的 `0x1035xxxx` 代码地址 +`0x20000`；字面量常量不变 |
+| [d850-reset.md](d850-reset.md) | 从 reset 字 `0x1037CBA8` 起跑 | 0 异常、0 MMIO；PC 弹回 0 并滑到 halt（**旧基址 `0x10000000` 的结果，见 [bootrom-base.md](bootrom-base.md)**） |
+| [d850-init-no-fixture.md](d850-init-no-fixture.md) | 辅助入口 `0x1035CE30`（正确基址 `0x1037CE30`），无页表夹具 | MMU 打开后 prefetch abort；表遍历读 `0x40000000`/`0x40001000` size=8 |
 | [d850-init-lpae.md](d850-init-lpae.md) | 同一入口 + `--e5-tables` | **0 异常**；init 跑完并 `bx ip` 到 `0x40028FF8` |
 | [d850-cpu-a9.md](d850-cpu-a9.md) | `-cpu cortex-a9` 对照 | `mcrr`（TTBR1）undefined；证明走 LPAE |
 | [lcd-testcard.md](lcd-testcard.md) | 主机写入 320×240 ARGB 测试卡 + LCD dump | 管线通；**不是固件画面** |
 | [bootrom-alt-stage2.md](bootrom-alt-stage2.md) | ALT 重建 + `--bootrom --boot-tables` | 进入 `0x40028FF8` 真代码，但入口/r2 不对 → data abort；**偏移高了 0x20000，已被下一行修正** |
-| [bootrom-correct-stage2.md](bootrom-correct-stage2.md) | 修正到 Fenestra live delta 的映射 | `0x40028FF8` 是 ARM 入口，stage-2 写 `0xC0111450/...`；之后 Thumb 指针 `0x400034B8` undef |
+| [bootrom-correct-stage2.md](bootrom-correct-stage2.md) | 修正到 Fenestra live delta 的映射 | `0x40028FF8` 是 ARM 入口，stage-2 写 `0xC0111450/...`；**旧文里 "`0x400034B8` undef" 已撤回：那是 `payload-base=0x10000000` 造成的偏移，见 [bootrom-base.md](bootrom-base.md)** |
 | [real-reset-progress.md](real-reset-progress.md) | 真实 reset + MIDR/boot RAM/display stub | 过 MIDR，执行到显示/时钟块；停在 `0x800E845C` peer 握手 |
 | [mmio-coverage.md](mmio-coverage.md) | 未建模 MMIO 统计 | stage-2 34 个、真实 reset 42 个、并集 76 个唯一地址 |
 | [full-firmware-scope.md](full-firmware-scope.md) | 全固件 TOC/模块扫描 | a1330/wma/tpj/b1330 均无 `0x90001046` 直接初始化；更像 boot ROM |
 | [m1-mmu.md](m1-mmu.md) | M1：TTBR/0x800E8450 别名 | 真实 reset 过 `0x1037CD3C`，进入 `0x40028FF8` stage-2 |
-| [m2-tkernel.md](m2-tkernel.md) | M2：T-Kernel 入口初步 | T-Kernel 在 `0x40000000` 窗内；当前停在 `0x400022F8` 输入/命令循环 |
+| [m2-tkernel.md](m2-tkernel.md) | M2：T-Kernel 入口初步（2026-11-28 修订） | T-Kernel 在 `0x40000000` 窗内；停在 `0x400022F8` 命令循环；静态 shell 只有 `Help`；服务槽 `0x4007C5D0` 为 0 |
 | [working-loader.md](working-loader.md) | D850 working loader 短分析 | 补丁在 a1330；`WLM1P`/`CORE.WLM`；日志插桩点 |
 | [assisted-gui.md](assisted-gui.md) | assisted 冷调用 GUI 路线 | APPMENU 是状态 handler；LCD init `0x1033A3F4` 可调用；无 framebuffer |
 

@@ -1,5 +1,12 @@
 # D850-QEMU 状态（2026-11-16）
 
+> ⚠️ **2026-11-28 更正**：payload 基址是 `0x10020000`（不是 `0x10000000`）。
+> 本文里 `0x1035xxxx`/`0x1038xxxx` 的**代码地址**是旧标注，+`0x20000` 才对；
+> 镜像中的**字面量常量**（`TTBR0=0x10389000`、`TTBR1=0x10380000`、
+> `0x10381C80`/`0x10384FF8`、`VBAR=0x10020000`、`TTBCR=0xB1003104`）不变。
+> `0x1037CBA8` 是**真 reset handler**（file `0x35CBA8`），§2 的 "sled" 解释作废。
+> 证据见 [../evidence/bootrom-base.md](../evidence/bootrom-base.md)。
+
 固件：`b1330_131.bin`（D850 C:1.31），25,671,414 字节，
 SHA-256 `97E1DA12A91C9B08E7857C38A01090E770B7309407DE9A8E9BED2D5A81204003`。
 仓库不附带该文件。
@@ -38,9 +45,12 @@ PC: 0x1037CBA8 -> 0x1037CBB8 -> 0x1037CBC4 -> 0x00000000
 d850-halt: pc=0x00000ff0 ... sp=0x97ffff10 lr=0x00000ff0 return_ok=false
 ```
 
-`0x1037CBA8` 是 boot-service sled：`b/str/b/mov/pop {r4,r5,r6,pc}`。
-辅助启动的栈全零，`pop` 回到 0。这个结果**符合预期**，说明：
-镜像装对了、CPU 能取指，但 reset 字需要 boot ROM 的 r4/栈/返回地址。
+`0x1037CBA8` 在**正确基址**（`payload-base=0x10020000`）下是 file `0x35CBA8`
+的真 reset handler：`ldr pc,[pc,#0x4f0]` → `0x1037CBB0` = `msr cpsr_fsxc,#0xd3`
+→ 关 cache/预测 → init。旧记录里 "PC 弹回 0" 的时序是因为当时按
+`payload-base=0x10000000` 装镜像，`0x1037CBA8` 落到了 file `0x37CBA8`
+的另一段桩上（低 `0x20000`）。正确基址下的实测见
+[../evidence/bootrom-base.md](../evidence/bootrom-base.md) §4。
 
 ## 3. init `0x1035CE30`：无夹具
 
@@ -148,7 +158,7 @@ halt: pc=0x00000ff0 ... sp=0x00000000 lr=0x1035d460 return_ok=false
 | 选项 | 默认 | 说明 |
 | --- | --- | --- |
 | `payload` / `-kernel` | — | 解密后的 b1330 主镜像 |
-| `payload-base` | `0x10000000` | 镜像装入地址 |
+| `payload-base` | `0x10020000` | 镜像装入地址 |
 | `entry` | `0x1037CBA8` | 初始 PC |
 | `flash-size` | 32 MiB | flash 窗口（≥ 镜像大小） |
 | `boot-mode` | `entry` | `stub` 是旧 E4 路径，D850 不用 |
@@ -163,6 +173,6 @@ halt: pc=0x00000ff0 ... sp=0x00000000 lr=0x1035d460 return_ok=false
    尺寸与优先级见 [bootrom.md](bootrom.md)；
 2. 给 `0x400E8450/54/58` 建寄存器模型，观察 init 的分支；
 3. 在 `0x40028FF8` 放 `bx lr`/`b .` 桩，记录返回契约；
-4. 把服务函数 `0x1035D17C`/`0x1035D184` 的真实实现接进来。
+4. 把服务函数 `0x1037D17C`/`0x1037D184` 的真实实现接进来。
 
 这些都需要新输入；在没有新输入时，不会用“填零/填假值”冒充 boot ROM。

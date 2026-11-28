@@ -1,5 +1,49 @@
 # Changelog
 
+## 0.3.2 — 2026-11-28
+
+Correct the b1330 payload base (`0x10020000`) and the conclusions that
+depended on the old `0x10000000` load address.
+
+### Fixed
+
+- `payload-base`: the image is based at `0x10020000`, not `0x10000000`
+  (file `0` = VA `0x10020000`). Five independent checks in
+  [evidence/bootrom-base.md](evidence/bootrom-base.md): the vector table at
+  file 0, the `VBAR=0x10020000` literal, the `{src,dst,len}` segment table,
+  the `Help`/`H` string pointers, and the ARM→Thumb veneer target
+  `0x10235619` → file `0x215618`.
+- `tools/run.py`: `DEFAULT_PAYLOAD_BASE = 0x10020000`,
+  `DEFAULT_INIT_ENTRY = 0x1037CE30` (`--init`). Payload VAs in the docs are
+  the old labels and are all `0x20000` low.
+- `tools/rebuild_bootrom.py` (from `rebuild_40000000.py` v4): segment table
+  layout is `sdl` (`{src,dst,len}`); the v3 `dl` default pulled the *next*
+  record's `src` into each segment. Segment 3 is `0x1182A0C8` (not
+  `0x1180A0C8`). ASCII-safe output (the ✅/⚠ markers crashed GBK consoles),
+  truncation warnings, and built-in checks for `0x40028FF8`,
+  `[0x400291B8]` and the shell table.
+
+### Retracted (they were `0x20000` artifacts)
+
+- "The reset word `0x1037CBA8` is a boot-service sled, not an entry": with the
+  correct base it is file `0x35CBA8` (`ldr pc` → `msr cpsr` → cache/MMU
+  setup), and `runs/real-reset-bootram.log` runs through it.
+- "`0x400034B8` is a Thumb pointer executed in ARM state": `[0x400291B8]` is
+  `0x4000094D` (Thumb), the call is a Thumb `bl`, and the veneer returns to
+  `0x4000095A`. The first real undef is `0x10235618`, which only happens with
+  the wrong base.
+- "The `0x4007C3B8` shell table is all zero / missing": `bootrom_correct.bin`
+  simply never included segment 3. With it, the table is
+  `{0x117A01F0 "Help", 0x117A01EC "H", 0x40001FD3}` and terminates at the
+  next entry — the static shell only has `Help`.
+
+### Noted
+
+- `[0x4007C5D0]` (the service slot used by `0x40028868`) is zero in the image;
+  it is filled at run time, so the cold jump to `0x40004400` still dies at
+  `blx r3`/`PC=0`.
+- `evidence/m2-tkernel.md` rewritten; `evidence/bootrom-base.md` added.
+
 ## 0.3.1 — 2026-11-28
 
 M2 cold-jump into T-Kernel init.

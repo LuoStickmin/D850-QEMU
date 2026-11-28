@@ -19,7 +19,7 @@ and answer four ordered questions:
 
 1. **D0** Can the reset word `0x1037CBA8` run? What does it need from the boot
    ROM?
-2. **D1** What does the in-image init at `0x1035CE30` do, and what is missing
+2. **D1** What does the in-image init at `0x1037CE30` do, and what is missing
    after it enables the MMU?
 3. **D2** Once the missing page tables are supplied, does the init complete and
    hand off?
@@ -34,11 +34,11 @@ host-assisted and labelled as such.
 | Item | Status |
 | --- | --- |
 | `nikon-d850` machine | done; builds and runs on QEMU 11.1.0 |
-| Image load | `b1330_131.bin` (25,671,414 B); real reset uses `0x10020000` (Fenestra base), host-assisted init can still use `0x10000000` |
-| Reset word `0x1037CBA8` | real reset passes `0x1037CD3C`, enters `0x40028FF8` stage-2 and boot ROM |
-| M1: MMU/bootarg | secure `TTBR0=0x10389000`; virtual `0x400E8450` → physical `0x800E8450`; bootarg alias added |
-| M2: T-Kernel | T-Kernel lives in the `0x40000000` window (`init_kernel`/`start_system`/`FirstLoad1`); currently sits in the `0x400022F8` input/command loop |
-| Real-reset run | 1647 TB; stage-2 hit; one data abort remains at `0x10020010` (`DFAR=0xC`), not the M1 blocker |
+| Image load | `b1330_131.bin` (25,671,414 B); payload base is **`0x10020000`** (Fenestra base, file 0 = VA `0x10020000`) — see [evidence/bootrom-base.md](evidence/bootrom-base.md) |
+| Reset word `0x1037CBA8` | real reset handler (file `0x35CBA8`: `ldr pc` → `msr cpsr` → cache off); real reset passes the MIDR gate, enters `0x40028FF8` stage-2 and boot ROM |
+| M1: MMU/bootarg | secure `TTBR0=0x10389000` (a literal, not a shifted label); virtual `0x400E8450` → physical `0x800E8450`; bootarg alias added |
+| M2: T-Kernel | T-Kernel lives in the `0x40000000` window (`init_kernel`/`start_system`/`FirstLoad1`); sits in the `0x400022F8` input/command loop; the static shell table only holds `Help` |
+| Real-reset run | passes `0x1037CC0C` (`midr=0x410FC0F4`) → init → `lr=0x40028888`; stops on the zero `0x4007C5D0` service slot |
 | Unmodelled MMIO | only 6 left: `0x51000020`, `0x51200010/14/18`, `0x512D0000`, `0x5E0014EC` |
 | CPU | LPAE; real reset needs `midr=0x410FC0F4` to pass the MIDR gate |
 | M-core `nikon-d850-mcore` (a1330) | boots through reset/clock/command blocks to idle `0xC05E`; no exception, no console TX found |
@@ -47,9 +47,16 @@ host-assisted and labelled as such.
 | UART output | none observed for A-core (`uart=0B`); no TX path found for M-core |
 | Real camera test | none; this prototype produces no flashable image |
 
-In one sentence: **the real reset now clears the MMU blocker and reaches stage-2;
-T-Kernel is inside the `0x40000000` window, and the current stop is the boot
-monitor input/command loop rather than the boot chain itself.**
+In one sentence: **the real reset now clears the MIDR gate and the MMU, reaches
+stage-2/boot ROM; T-Kernel is inside the `0x40000000` window, and the current
+stops are the boot monitor input/command loop and the runtime service
+registration (`0x4007C5D0`), not the boot chain itself.**
+
+> ⚠️ **Base correction (2026-11-28)**: the payload base is `0x10020000`, not
+> `0x10000000`. Code addresses written `0x1035xxxx`/`0x1038xxxx` in this file are
+> old labels: add `0x20000`. Literal constants stored in the image (TTBR/page
+> tables/VBAR/TTBCR) do not shift. See
+> [evidence/bootrom-base.md](evidence/bootrom-base.md).
 
 Details: [docs/status.md](docs/status.md), [docs/bootrom.md](docs/bootrom.md),
 [evidence/m1-mmu.md](evidence/m1-mmu.md), and
@@ -78,13 +85,14 @@ python3 tools/run.py \
   --out runs/reset --timeout 3
 ```
 
-Defaults: `payload-base=0x10000000`, `entry=0x1037CBA8`,
-`flash-size=0x2000000`, CPU `cortex-a15`.
+Defaults: `payload-base=0x10020000`, `entry=0x1037CBA8`,
+`flash-size=0x2000000`, CPU `cortex-a15` (add `midr=0x410FC0F4` for the real
+reset).
 
 Three reproducible experiments:
 
 ```sh
-# 1. reset word: 0 exceptions, 0 MMIO, PC pops to 0 and slides to halt
+# 1. reset word: 0 exceptions, real reset handler path
 python3 tools/run.py --payload "$FW/b1330_131.bin" --out runs/reset
 
 # 2. in-image init: no tables -> prefetch-abort loop
@@ -96,39 +104,42 @@ python3 tools/run.py --payload "$FW/b1330_131.bin" --init --e5-tables \
 ```
 
 Each run writes `command.json`, `qemu.log`, `uart.log` and `session.json`
-(exception counts, MMIO summary, halt record). `status=halt-unexpected` is the
-expected result for the reset word: the sled's `pop` returns to PC=0 and the
-CPU slides into the `0xFF0` halt window.
+(exception counts, MMIO summary, halt record). `status=halt-unexpected` now
+means the run hit an unmodelled runtime dependency (e.g. the zero `0x4007C5D0`
+service slot, or the `0x400022F8` command loop), not the old sled story.
 
 ## Key findings
 
-### 1. The reset word is a boot-service sled
+### 1. The reset word is a real entry, not a sled
 
-The vector table is at `0x10000000`; the reset pointer is `0x1037CBA8`:
+The vector table is at **`0x10020000`** (file 0 = VA `0x10020000`); the reset
+pointer is `0x1037CBA8`, i.e. file `0x35CBA8`:
 
 ```text
-1037cba8  b     0x1037cbb8
-1037cbb8  str   r0, [r4]
-1037cbbc  b     0x1037cbc4
-1037cbc4  mov   r0, r1
-1037cbc8  pop   {r4, r5, r6, pc}
+1037cba8  ldr pc,[pc,#0x4f0]      ; [0x1037D0A0] = 0x1037CBB0
+1037cbb0  msr cpsr_fsxc,#0xd3
+1037cbb4  mov r0,#1
+1037cbb8  mcr p15,0,r0,c9,c12,5   ; caches/predictor off
+...
 ```
 
-With the assisted all-zero stack, `pop` returns to PC=0. It needs the boot ROM
-to preload r4, a stack and a return address; the image base is therefore not
-the problem.
+The earlier "boot-service sled" reading (`b` / `str r0,[r4]` / `pop`) came from
+loading at `0x10000000` and reading file `0x37CBA8` — off by `0x20000`.
+`runs/real-reset-bootram.log` (`payload-base=0x10020000`,
+`midr=0x410FC0F4`) runs `0x1037CBA8 → 0x1037CD3C → init → 0x40028888`.
 
 ### 2. The in-image init builds tables, enables the MMU and sets VBAR
 
-`0x1035CE30..0x1035D040`:
+`0x1037CE30..0x1037D040` (old docs label it `0x1035CE30`: `0x20000` low):
 
 - reads `0x400E8450`, writes `0x400E8454 = 0x9000`,
   `0x400E8458 = 0x42400000`;
-- calls `0x1035D17C`/`0x1035D184`; both are `bx lr` in the image — boot-ROM
+- calls `0x1037D17C`/`0x1037D184`; both are `bx lr` in the image — boot-ROM
   service slots;
-- at `0x1035D424` writes `TTBCR = 0xB1003104` (EAE=1),
+- at `0x1037D424` writes `TTBCR = 0xB1003104` (EAE=1),
   `TTBR1 = 0x40000000`, `TTBR0 = 0x40001000`;
-- writes `SCTLR = 0x1005` (M=1), then `VBAR = 0x10020000`;
+- writes `SCTLR = 0x1005` (M=1), then `VBAR = 0x10020000` (back to the vector
+  table at file 0);
 - writes `0x4007C2E0 = 0x10`, `0x4007C2E4 = 1`, `0x2E0014EC = 0x80000000`;
 - finally loads `ip = 0x40028FF8` and executes `bx ip`.
 
@@ -136,7 +147,7 @@ the problem.
 
 With no tables at `0x40000000`/`0x40001000`, the first fetch after MMU enable
 translation-faults: QEMU's LPAE walk reads both addresses with **size 8**, then
-`IFSR=0x205/0x206`, `IFAR=0x1035D5D4`. `VBAR` is still 0, so the abort vector
+`IFSR=0x205/0x206`, `IFAR=0x1037D5D4`. `VBAR` is still 0, so the abort vector
 at `0x0C` itself needs translation and the CPU recurses.
 
 `--e5-tables` maps 256 KiB of handler RAM at `0x40000000` and writes two
@@ -147,19 +158,19 @@ init's own control flow and localises the gap to the `0x40000000` bank.
 
 ### 4. The CPU must support LPAE
 
-With `-cpu cortex-a9`, the `mcrr p15,#1,r0,r1,c2` at `0x1035D45C` (64-bit
-TTBR1 write) is undefined and `LR=0x1035D460`. This rules out A9 and agrees
+With `-cpu cortex-a9`, the `mcrr p15,#1,r0,r1,c2` at `0x1037D45C` (64-bit
+TTBR1 write) is undefined and `LR=0x1037D460`. This rules out A9 and agrees
 with `TTBCR.EAE=1`; the default is `cortex-a15` (A7-class is equivalent).
-The boot ROM at `0x40028FF8` is still absent — handler RAM is zero, so PC
-slides from `0x40028FF8` to `0x40040000` and into the diagnostic window.
+The real reset additionally has to pass the `0x1037CC0C` MIDR gate
+(variant=0, revision=4); `-cpu cortex-a15,midr=0x410FC0F4` is measured to pass.
 
 ## Machine model
 
 | Item | Value | Evidence |
 | --- | --- | --- |
 | CPU | 1× Cortex-A15 (`-cpu` A7/A9) | LPAE `mcrr`; A9 faults |
-| Image | `b1330_131.bin` at `0x10000000`, 32 MiB flash | vector table at the load base |
-| Initial PC | `0x1037CBA8` (`--init` → `0x1035CE30`) | reset word / init entry |
+| Image | `b1330_131.bin` at `0x10020000`, 32 MiB flash | vector table at file 0 = VA `0x10020000` |
+| Initial PC | `0x1037CBA8` (`--init` → `0x1037CE30`) | reset word / init entry |
 | Handler RAM | `0x40000000`, 256 KiB; optional LPAE tables | exception vectors `0x4002xxxx`, TTBR1 |
 | RAM (assisted stack) | `0x90000000`, 128 MiB | **inherited E4 hypothesis**, not a D850 claim |
 | Low memory | `0x0..0xFFFF`, halt window at `0xFF0` | assisted return |

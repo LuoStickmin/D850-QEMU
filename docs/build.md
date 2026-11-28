@@ -62,7 +62,8 @@ python3 tools/run.py \
 
 默认：
 
-- `payload-base=0x10000000`
+- `payload-base=0x10020000`（file 0 = VA `0x10020000`，见
+  [../evidence/bootrom-base.md](../evidence/bootrom-base.md)）
 - `entry=0x1037CBA8`
 - `flash-size=0x2000000`
 - `cpu=cortex-a15`、`ram=128M`、`smp=1`
@@ -97,7 +98,8 @@ python3 tools/run.py --payload "$FW/b1330_131.bin" \
 
 - `timeout`：到时被终止（init 滑行/循环的常态）；
 - `halt`：到达 `0xFF0` 的 halt 窗口且返回状态干净；
-- `halt-unexpected`：到达 halt 但 `return_ok=false`（reset sled 的预期结果）；
+- `halt-unexpected`：到达 halt 但 `return_ok=false`（例如服务槽
+  `0x4007C5D0` 为 0、或停在 `0x400022F8` 命令循环）；
 - `strict-stop`：`--strict` 下第一条未建模访问后停止（退出码 7）。
 
 ## 6. 直接使用 QEMU
@@ -106,7 +108,7 @@ python3 tools/run.py --payload "$FW/b1330_131.bin" \
 
 ```sh
 qemu-system-arm \
-  -M nikon-d850,payload-base=0x10000000,entry=0x1037CBA8,flash-size=0x2000000 \
+  -M nikon-d850,payload-base=0x10020000,entry=0x1037CBA8,flash-size=0x2000000 \
   -cpu cortex-a15 -m 128M -display none -monitor none -serial null \
   -kernel b1330_131.bin -no-reboot -nic none
 ```

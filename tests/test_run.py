@@ -12,7 +12,7 @@ import run  # noqa: E402
 
 
 def args(**overrides) -> argparse.Namespace:
-    base = dict(payload_base=0x10000000, entry=0x1037CBA8,
+    base = dict(payload_base=0x10020000, entry=0x1037CBA8,
                 flash_size=0x2000000, aux2_base=0x40000000,
                 aux2_size=0, e5_tables=False, bootrom=None,
                 boot_tables=False, boot_tables_base=0x40708000,
@@ -34,7 +34,7 @@ class MachineOptsTests(unittest.TestCase):
     def test_default_profile(self):
         opts = run.build_machine_opts(args())
         self.assertTrue(opts.startswith("nikon-d850,"))
-        self.assertIn("payload-base=0x10000000", opts)
+        self.assertIn("payload-base=0x10020000", opts)
         self.assertIn("entry=0x1037cba8", opts)
         self.assertIn("flash-size=0x2000000", opts)
         self.assertNotIn("aux2-base", opts)

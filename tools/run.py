@@ -2,13 +2,14 @@
 """Run the Nikon D850 QEMU prototype and record evidence.
 
 The launcher never modifies the firmware.  It maps the decrypted b1330 image
-at 0x10000000, starts the CPU at the D850 reset word (or at --entry), and
-leaves a session directory with the exact command, guest serial bytes, the
-QEMU diagnostic log, and parsed MMIO/exception summaries.
+at 0x10020000 (Fenestra base; file 0 = VA 0x10020000), starts the CPU at the
+D850 reset word (or at --entry), and leaves a session directory with the exact
+command, guest serial bytes, the QEMU diagnostic log, and parsed
+MMIO/exception summaries.
 
 Examples:
     python tools/run.py --payload b1330_131.bin
-    python tools/run.py --payload b1330_131.bin --entry 0x1035CE30 --trace in_asm
+    python tools/run.py --payload b1330_131.bin --entry 0x1037CE30 --trace in_asm
     python tools/run.py --payload b1330_131.bin --strict --timeout 2
 """
 from __future__ import annotations
@@ -28,8 +29,9 @@ from pathlib import Path
 PROJECT = Path(__file__).resolve().parent.parent
 
 DEFAULT_ENTRY = 0x1037CBA8          # D850 reset word target
-DEFAULT_INIT_ENTRY = 0x1035CE30     # in-image MMU/init installer
-DEFAULT_PAYLOAD_BASE = 0x10000000
+DEFAULT_INIT_ENTRY = 0x1037CE30     # in-image MMU/init installer
+DEFAULT_PAYLOAD_BASE = 0x10020000   # Fenestra base; file 0 = VA 0x10020000
+                                    # (see evidence/bootrom-base.md)
 DEFAULT_FLASH_SIZE = 0x2000000      # 32 MiB
 DEFAULT_CPU = "cortex-a15"          # init uses LPAE (mcrr TTBR0/TTBR1)
 MACHINE = "nikon-d850"

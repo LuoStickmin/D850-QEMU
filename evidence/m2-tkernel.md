@@ -1,42 +1,34 @@
-# M2：T-Kernel 入口初步（2026-11-28）
+# M2：T-Kernel 入口与 boot shell（2026-11-28 修订）
 
-## 结论
+> 本版按 [bootrom-base.md](bootrom-base.md) 的基址更正（payload 基址
+> `0x10020000`）重写了 0.2.9～0.3.1 的三条结论：
+> `0x400034B8` 不是阻塞、命令表不是"缺映射"、undef 的真身是
+> `0x10235618` 且属于基址错位的次生现象。
 
-M1 之后，真实 reset 已经进入 **0x40000000 重建窗**，但停在 boot ROM 的
-输入/命令循环，而不是 T-Kernel 主入口。
+## 1. 现状
 
-当前最后 PC：
+真实 reset（`payload-base=0x10020000`、`entry=0x1037CBA8`、
+`midr=0x410FC0F4`）已经越过 MIDR gate、跑完 init，进入 `0x40000000` 窗，
+最后停在 boot monitor 的输入/命令循环：
 
 ```text
-0x400022F8 ... 0x40002302
+0x400022F8 ... 0x4000232C   ; 读串口/键盘，比较 0xD/0xA/8
 ```
 
-`0x400022F8` 是 Thumb 函数：
+`runs/real-reset-bootram.log` 末尾：
 
 ```text
-0x40002302  adr r0, #0x154
-0x40002304  bl  0x400021EE
-0x4000230A  movs r4, #0
-0x40002310  strb r8, [r6]
-0x40002314  movs r0, #1
-0x40002316  bl  0x40002104
-0x4000231A  cbz r0, ...
-0x4000231C  cmp r0, #-1
-0x40002320  beq 0x40002302
-0x40002324  cmp r5, #0xD
-0x40002328  cmpne r5, #0xA
-0x4000232C  cmp r5, #8
+d850-halt: pc=0x00000ff0 r0=0x40711b9c sp=0x40711b9c lr=0x40028888 return_ok=false
 ```
 
-它比较 `0xD`/`0xA`/`8`，很像 **命令/输入循环**（boot monitor/shell），
-不是 T-Kernel 任务启动。
+`lr=0x40028888` = `0x40028868` 处 `blx r3` 的下一条；`r3` 取自
+`[0x4007C5D0]`，该槽在静态镜像里是 **0**，所以 `blx` 跳到 0，
+PC 沿零页滑到 `0xFF0` halt。这不是 MMU/入口问题。
 
-## T-Kernel 在 0x40000000 窗内
-
-bootrom 窗里有明确 T-Kernel 字符串：
+## 2. T-Kernel 在 `0x40000000` 窗内（窗内地址，与基址无关）
 
 ```text
-0x40004150  : module initialize error
+0x40004153  module initialize error
 0x400044E3  @!ERROR! init_kernel
 0x400044FC  !ERROR! init_system_slave
 0x4000451B  @!ERROR! start_system
@@ -48,101 +40,66 @@ bootrom 窗里有明确 T-Kernel 字符串：
 0x4002FF7C  FirstLoad2 End
 ```
 
-这说明 **T-Kernel 本体在重建的 0x40000000 窗内**，不是只在 b1330 的模块表里。
-之前 b1330 的 `T-Kernel Version 1.02.01` 只是镜像里的副本/元数据。
+代码：`0x4002FE44` 起是 FirstLoad 相关函数，`0x40004400` 起是
+init/start_system 序列，`0x400022F8` 是 boot monitor 循环。
 
-相关代码：
+## 3. boot shell 命令表：静态只有 `Help`
 
-- `0x4002FE44` 起是 FirstLoad 相关函数；
-- `0x40004400` 起是 init/start_system 序列；
-- `0x400022F8` 是当前停在的 boot monitor 循环。
-
-## 当前阻塞
-
-- 真实 reset 进入 boot monitor 后等待输入/命令；
-- QEMU 没有输入/命令模型，所以停在 `0x40002302`；
-- 还有一个 data abort：`DFAR=0xC`，PC `0x10020010`；
-- 剩余 6 个未建模地址：`0x51000020`、`0x51200010/14/18`、`0x512D0000`、`0x5E0014EC`；
-- 没有 framebuffer。
-
-## Boot shell 命令表（关键）
-
-`0x400022F8` 的输入循环调用 `0x40001F38` 解析命令。解析器在：
+解析器 `0x40001F38`（Thumb）：
 
 ```text
-0x40001F38  push {r4-r7,lr}
-...
-0x40001F70  ldr r5, =0x4007C3B8
-0x40001F78  ldr r0, [r5]
-0x40001F82  ldr r1, [r5, r7, lsl #2]   ; name
-0x40001F90  ldr r1, [r0, #4]           ; alias
-0x40001FC6  ldr r1, [r0, #8]           ; handler
-0x40001FD0  bx r1
+0x40001F70  ldr r5,=0x4007C3B8
+0x40001F78  ldr r0,[r5]            ; 表项[0].name，0 = 表结束
+0x40001F82  ldr.w r1,[r5,r7,lsl #2] ; r7 = r4*3 -> +12 字节/项
+0x40001F86  blx 0x40017950         ; strcmp(input, name)
+0x40001F90  ldr r1,[r0,#4]         ; alias
+0x40001FC6  ldr r1,[r0,#8]         ; handler
+0x40001FD0  bx  r1
 ```
 
-命令表在 **`0x4007C3B8`**，每项 12 字节：`{name, alias, handler}`。
-
-但当前重建的 `bootrom_correct.bin`（以及 `bootrom_win.bin`）在
-`0x4007C3B8` 处是 **全 0**：这段 boot ROM 数据没有被重建。因此：
-
-- 知道 shell 的解析逻辑和命令表地址；
-- 但不知道命令名/别名/入口；
-- 无法从当前镜像确定哪个命令会进入 T-Kernel。
-
-这是 M2 当前最具体的阻塞。
-
-## 冷跳 T-Kernel init（已实测）
-
-按“走 2”在 b1330 的 boot 窗源偏移 `0x22F8`（full file `0x1790588`）写入：
+段3（`dst=0x4007C2C8, srcVA=0x1182A0C8, len=0x6C1AC`）装进来之后：
 
 ```text
-movs r0, #0
-b.w  0x40004400
+0x4007C3B8  name=0x117A01F0 "Help"  alias=0x117A01EC "H"  handler=0x40001FD3
+0x4007C3C4  name=0 -> 表在此结束
 ```
 
-真实 reset 不再进 shell 循环，直接进入 T-Kernel init：
+`handler 0x40001FD3`（Thumb）就是解析器后面的 `0x40001FD2`
+（`push.w {r4-r8,lr}`，打印帮助）。也就是说**静态表里只有 `Help`**，
+其余命令是运行时注册的；"哪个命令启动 T-Kernel"不能从静态镜像里读出来。
+
+> 0.3.0 的"`0x4007C3B8` 全 0、这段没被重建"只说明
+> `build_bootrom_correct.py` 只装了段1+段2；不是基址问题，也不是数据不存在。
+
+## 4. `0x40028868` 的服务槽
 
 ```text
-0x40004400
-0x40004404
-0x400189A8
-0x400174A4
-0x400097C8
-0x40009750
-0x40028868
-0x00000000   <- 失败
+0x40028868  push {r3,lr}
+0x4002886C  ldr  r3,=0x4007C5D0
+0x40028870  ldr  r1,=0x80200100
+0x40028880  ldr  r3,[r3]
+0x40028884  blx  r3
+0x4002888C  pop  {r3,pc}
 ```
 
-结果：
+`[0x4007C5D0] = 0` 在段3 镜像里也是 0——这是**运行时注册槽**，不是缺代码。
+init 只写了 `[0x4007C2E0]=0x10`、`[0x4007C2E4]=1`，没写 `0x4007C5D0`。
+所以冷跳进 `0x40004400` 必然在第一次服务调用时掉到 PC=0（0.3.1 记录的现象）。
 
-- 1914 个 TB；
-- 1 个异常；
-- 最后 `0x40028868` 调用的服务指针为 0，PC 跑到 0。
+## 5. 撤回的结论
 
-`0x40028868` 是 ARM 代码：
+| 0.2.9～0.3.1 的说法 | 实测/静态复核 |
+| --- | --- |
+| `0x400034B8` 的 Thumb 指针在 ARM 态执行 → undef | `[0x400291B8]=0x4000094D`（bit0=1），`0x4000094C` 本就是 Thumb；`qemu.log` 显示 `0x400034B8` 正常执行并返回 `0x4000095A` |
+| 4167 次 undef 发生在 `0x400034B8` | 首次 undef 在 `0x10235618`（`44 fc 00 21`），递归是因为 `VBAR=0x10020000` 在错基址下落进代码 |
+| 命令表因基址偏移而"全 0" | 是段3 没装；装上后有 `Help` |
+| T-Kernel 服务表"缺失" | 槽 `0x4007C5D0` 运行时填；静态为 0 是正常的 |
 
-```text
-push {r3, lr}
-ldr  r3, [pc, #0x20]
-...
-ldr  r3, [r3]
-blx  r3
-```
+## 6. 下一步
 
-它从一个 boot ROM 数据表取服务函数指针；该表仍在 **0x4007Cxxx** 区域，
-当前重建镜像里为 0/缺失。也就是说：
-
-- shell 命令表 `0x4007C3B8` 缺失；
-- T-Kernel 服务表也在同一片缺失区；
-- 冷跳能进 init，但 init 调服务时失败。
-
-## 下一步
-
-M2 继续只需要二选一：
-
-1. **找 boot monitor 的启动命令**：什么输入/标志会从 `0x400022F8` 走到
-   `0x400044E3`/`start_system`；
-2. **直接跳到 T-Kernel 入口**：在 QEMU 里把 PC 置到 `0x40004400` 附近的
-   init/start 序列，补最小上下文，验证能否进入 T-Kernel SVC/任务。
-
-在此之前，不应再猜显示/MMU；T-Kernel 入口已经在 0x40000000 窗内。
+1. 用正确基址重跑 assisted init（`--init` 现默认 `0x1037CE30`），确认
+   `0x10235618` 不再 undef（这条同时能检验 0.1.8 的 cp1 结论）。
+2. 用段3 重建 bootrom（`tools/rebuild_bootrom.py`，默认 `--layout sdl`），
+   重跑冷跳，观察 `0x4007C3B8`/`0x4007C5D0`。
+3. 找 `[0x4007C5D0]` 的注册者（init 之后的 `str`），比继续猜 shell 命令更直接。
+4. 仍属夹具：`0x40708000` 页表、`[0x400E8450]`、自然上电的 mask ROM/时钟/PMIC。

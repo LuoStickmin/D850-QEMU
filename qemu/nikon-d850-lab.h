@@ -26,21 +26,21 @@
 #define HW_ARM_NIKON_D850_LAB_H
 
 /* Main image (b1330_131.bin, 0x187B6F6 bytes) load window.  The vector
- * table sits at 0x10000000 and the reset word points at 0x1037CBA8, so the
- * whole image is mapped in the flash window at this base. */
-#define D850_PAYLOAD_BASE      0x10000000ULL
+ * table sits at file offset 0 = VA 0x10020000 and the reset word points at
+ * 0x1037CBA8 (file 0x35CBA8), so the whole image is mapped at this base.
+ * See ../evidence/bootrom-base.md (the old 0x10000000 base was 0x20000 low). */
+#define D850_PAYLOAD_BASE      0x10020000ULL
 
-/* Reset word target.  This is a boot-ROM *service* stub, not a reset
- * handler: it is a `b/ldrb/str/pop` sled that expects r4 and a non-zero
- * stack from the real boot ROM (docs/boot-chain.md).  The prototype
- * therefore also exposes a host-assisted entry (D850_INIT_ADDR). */
+/* Reset word target: with the 0x10020000 base this is the real reset
+ * handler (`ldr pc` -> `msr cpsr` -> cache/MMU setup), not a sled
+ * (../evidence/bootrom-base.md). */
 #define D850_ENTRY_ADDR        0x1037CBA8ULL
 
 /* First function of the in-image MMU/init installer.  Host-assisted entry
  * here reaches the TTBR/SCTLR programming and is the current experiment. */
-#define D850_INIT_ADDR         0x1035CE30ULL
+#define D850_INIT_ADDR         0x1037CE30ULL
 
-/* VBAR the init installer programs (literal at 0x1035d134). */
+/* VBAR the init installer programs (literal at 0x1037d134). */
 #define D850_VBAR_ADDR         0x10020000ULL
 
 /* Separate handler/boot bank referenced by the exception vectors.  The

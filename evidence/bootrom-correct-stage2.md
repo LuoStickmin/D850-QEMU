@@ -81,9 +81,18 @@ MMIO: 19 events
 
 ## 4. 仍未闭合的点
 
-- `0x400034B8` 是 Thumb 代码（`ldr r0,[pc,#0]; bx lr`），但入口状态仍是 ARM；
-  某个函数指针缺 bit0（或 boot ROM 会重定位/补 Thumb 位）。这导致 undefined，
-  随后异常向量 `VBAR=0x10020000` 的 `+4` 又是数据，递归 undef。
+- ~~`0x400034B8` 是 Thumb 代码但入口状态是 ARM，导致 undef~~ —— **2026-11-28
+  撤回**：`[0x400291B8] = 0x4000094D`（bit0=1），`bx ip` 进 `0x4000094C` 时
+  已经是 Thumb；`0x40000956` 是 Thumb 的 `bl`，`0x400034B8` 是
+  `ldr r0,[pc,#0]; bx lr` 的 veneer，返回 `0x103A3F70` 后正常回到
+  `0x4000095A`（`runs/correct-stage2-vfp/qemu.log` 有 `IN: 0x400034b8` →
+  `IN: 0x4000095a`）。真正第一条 undef 在 `0x10235618`，并且是
+  `payload-base=0x10000000`（低 `0x20000`）造成的：正确基址下
+  `0x10235618` = file `0x215618` 的 Thumb 函数入口。见
+  [bootrom-base.md](bootrom-base.md)。
+- 上面这次 `--init` 用的是 `payload-base=0x10000000`；正确值是 `0x10020000`，
+  辅助入口应为 `0x1037CE30`（不是 `0x1035CE30`）。重跑前不要把 trace 里的
+  `0x1035xxxx` 当地址用。
 - `0x400E8450` 的 live 值是 `0x40708000`，而 init 代码有
   `[0x400E8450] + 0x40000000`；本次夹具用 `0x00708000` 才落到
   `0x40708000` 的 LPAE 表。真实算术仍需按 `0x1037CCC0` 的表页初始化
@@ -119,5 +128,6 @@ Cortex-A15 的 MIDR 不满足这个 gate，所以真实 reset 停在 WFI，没�
 
 - **入口就是 `0x40028FF8`，ARM 代码，源文件偏移 `0x17B7288`**。
 - 之前 alt 的 data abort 是 `0x20000` 偏移错误，不是入口本身错。
-- 现在 stage-2 已执行并写 `0xC0111450/...`，下一个阻塞是 Thumb 函数指针
-  `0x400034B8` 的状态位，以及真实 reset 的 MIDR gate。
+- 现在 stage-2 已执行并写 `0xC0111450/...`；下一个真正的阻塞是真实 reset 的
+  MIDR gate（用 `midr=0x410FC0F4` 可过），以及 payload 基址要从
+  `0x10000000` 改成 `0x10020000`（见 [bootrom-base.md](bootrom-base.md)）。

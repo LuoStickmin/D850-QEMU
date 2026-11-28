@@ -17,7 +17,7 @@ Nikon D850（EXPEED 5 / E5）固件研究用的 QEMU 验证原型：一个 `niko
 **目标**：把已解密的 D850 主镜像按推断基址装进 QEMU，回答四个有顺序的问题：
 
 1. **D0** reset 字 `0x1037CBA8` 能不能起跑？它需要 boot ROM 提供什么？
-2. **D1** 镜像内 init（`0x1035CE30`）做了什么，MMU 打开后缺什么？
+2. **D1** 镜像内 init（`0x1037CE30`）做了什么，MMU 打开后缺什么？
 3. **D2** 补上缺失的页表后，init 能不能跑完并交接？
 4. **D3** 交接到 `0x40028FF8` 之后，还缺哪段代码？
 
@@ -32,11 +32,11 @@ Nikon D850（EXPEED 5 / E5）固件研究用的 QEMU 验证原型：一个 `niko
 | 项目 | 状态 |
 | --- | --- |
 | 机器 `nikon-d850` | ✅ 已写并在 QEMU 11.1.0 上编译、实跑 |
-| 镜像装入 | ✅ `b1330_131.bin`（25,671,414 B）；真实 reset 用 `0x10020000`（Fenestra 基址），host-assisted init 仍可用 `0x10000000` |
-| reset 字 `0x1037CBA8` | ✅ 真实 reset 已通过 `0x1037CD3C`，进入 `0x40028FF8` stage-2 和 boot ROM |
-| M1：MMU/bootarg | ✅ 安全 `TTBR0=0x10389000`；虚拟 `0x400E8450` → 物理 `0x800E8450`，已加 bootarg 别名 |
-| M2：T-Kernel | ⚠️ T-Kernel 在 `0x40000000` 窗内（`init_kernel`/`start_system`/`FirstLoad1`）；当前停在 `0x400022F8` 的输入/命令循环 |
-| 真实 reset 实跑 | ⚠️ 1647 TB，stage-2 已命中；最后 1 个 data abort `DFAR=0xC`，不是 M1 阻塞 |
+| 镜像装入 | ✅ `b1330_131.bin`（25,671,414 B）；payload 基址 **`0x10020000`**（Fenestra 基址，file 0 = VA `0x10020000`），见 [evidence/bootrom-base.md](evidence/bootrom-base.md) |
+| reset 字 `0x1037CBA8` | ✅ 真 reset handler：file `0x35CBA8` = `ldr pc` → `msr cpsr` → 关 cache；真实 reset 已越过 MIDR gate 进入 `0x40028FF8` stage-2 和 boot ROM |
+| M1：MMU/bootarg | ✅ 安全 `TTBR0=0x10389000`（**字面量本身，不随基址变**）；虚拟 `0x400E8450` → 物理 `0x800E8450`，已加 bootarg 别名 |
+| M2：T-Kernel | ⚠️ T-Kernel 在 `0x40000000` 窗内（`init_kernel`/`start_system`/`FirstLoad1`）；停在 `0x400022F8` 的输入/命令循环；静态 shell 命令表只有 `Help` |
+| 真实 reset 实跑 | ⚠️ 越过 `0x1037CC0C` MIDR gate（`midr=0x410FC0F4`）→ init → `lr=0x40028888`；停在 `0x4007C5D0` 服务槽为 0 |
 | 未建模 MMIO | ✅ 当前路径只剩 6 个：`0x51000020`、`0x51200010/14/18`、`0x512D0000`、`0x5E0014EC` |
 | CPU 假设 | ✅ LPAE（`mcrr` 写 TTBR）；真实 reset 需 `midr=0x410FC0F4` 才过 MIDR gate |
 | M-core `nikon-d850-mcore`（a1330） | ✅ 跑过 reset/时钟/命令块，停在 idle `0xC05E`；无异常，未找到 console TX |
@@ -46,12 +46,19 @@ Nikon D850（EXPEED 5 / E5）固件研究用的 QEMU 验证原型：一个 `niko
 | UART / 串口输出 | ❌ A-core 未观测到（`uart=0B`）；M-core 也未找到 TX 路径 |
 | 真机验证 | ❌ 本原型不产生可刷写镜像，也没有实机记录 |
 
-一句话：**真实 reset 已经越过 MMU 阻塞并进入 boot ROM/stage-2；T-Kernel 也在
-`0x40000000` 窗内，当前卡在 boot monitor 的输入/命令循环，而不是启动链本身。**
+一句话：**真实 reset 已经越过 MIDR gate 和 MMU，进入 boot ROM/stage-2；
+T-Kernel 也在 `0x40000000` 窗内，当前卡在 boot monitor 的输入/命令循环和
+运行时服务注册（`0x4007C5D0`），不是启动链本身。**
+
+> ⚠️ **基址更正（2026-11-28）**：payload 基址是 `0x10020000`，不是 `0x10000000`。
+> 本文里带 `0x1035xxxx`/`0x1038xxxx` 的**代码地址**是旧标注，一律 +`0x20000`；
+> 镜像里的**字面量常量**（TTBR/页表/VBAR/TTBCR）不变。详见
+> [evidence/bootrom-base.md](evidence/bootrom-base.md)。
 
 细节：[docs/status.md](docs/status.md)、[docs/boot-chain.md](docs/boot-chain.md)、
 [docs/bootrom.md](docs/bootrom.md)；运行证据在 [evidence/](evidence/README.md)，
-M1/M2 见 [evidence/m1-mmu.md](evidence/m1-mmu.md)、[evidence/m2-tkernel.md](evidence/m2-tkernel.md)。
+M1/M2 见 [evidence/m1-mmu.md](evidence/m1-mmu.md)、[evidence/m2-tkernel.md](evidence/m2-tkernel.md)、
+基址更正见 [evidence/bootrom-base.md](evidence/bootrom-base.md)。
 
 ## 快速开始
 
@@ -78,8 +85,9 @@ python3 tools/run.py \
   --out runs/d850-reset --timeout 3
 ```
 
-默认 profile：`payload-base=0x10000000`、`entry=0x1037CBA8`、
-`flash-size=0x2000000`、CPU `cortex-a15`。
+默认 profile：`payload-base=0x10020000`、`entry=0x1037CBA8`、
+`flash-size=0x2000000`、CPU `cortex-a15`（真实 reset 另加
+`midr=0x410FC0F4`）。
 
 三个复现实验：
 
@@ -96,37 +104,42 @@ python3 tools/run.py --payload "$FW/b1330_131.bin" --init --e5-tables \
 ```
 
 每次运行生成 `runs/<名字>/`：`command.json`、`qemu.log`、`uart.log`、
-`session.json`（异常计数、MMIO 汇总、halt 记录）。`session.json` 里的
-`status=halt-unexpected` 对 reset 字是**预期结果**：sled 的 `pop` 把 PC 弹回 0，
-随后滑到 `0xFF0` 的 halt 窗口；它不是一次“干净函数返回”。
+`session.json`（异常计数、MMIO 汇总、halt 记录）。`status=halt-unexpected`
+现在表示"走进了未建模的运行时依赖"（例如 `0x4007C5D0` 服务槽为 0、或停在
+`0x400022F8` 的命令循环），而不是以前那套 sled 解释。
 
 ## 关键发现（都来自真实字节）
 
-### 1. reset 字是 boot-service sled，不是入口
+### 1. reset 字 `0x1037CBA8` 是真 entry，不是 sled
 
-`b1330` 的向量表在 `0x10000000`，reset 指针是 `0x1037CBA8`：
+`b1330` 的向量表在 **`0x10020000`**（file 0x0 = VA `0x10020000`），
+reset 指针是 `0x1037CBA8`。按正确基址解出来是 file `0x35CBA8`：
 
 ```text
-1037cba8  b     0x1037cbb8
-1037cbb8  str   r0, [r4]
-1037cbbc  b     0x1037cbc4
-1037cbc4  mov   r0, r1
-1037cbc8  pop   {r4, r5, r6, pc}
+1037cba8  ldr pc,[pc,#0x4f0]      ; [0x1037D0A0] = 0x1037CBB0
+1037cbb0  msr cpsr_fsxc,#0xd3
+1037cbb4  mov r0,#1
+1037cbb8  mcr p15,0,r0,c9,c12,5   ; 关 cache/预测
+...
 ```
 
-辅助启动给的栈是全零，`pop` 直接回到 PC=0。**它需要 boot ROM 预置 r4、栈和
-返回地址**；这就是“从 reset 字自然起跑”失败的原因，而不是镜像装错了地址。
+以前"`0x1037CBA8` 是 boot-service sled（`b` / `str r0,[r4]` / `pop`）"的结论，
+是按 `payload-base=0x10000000` 读 file `0x37CBA8` 得到的——整体偏了 `0x20000`。
+`runs/real-reset-bootram.log`（`payload-base=0x10020000`、`midr=0x410FC0F4`）
+实测走通 `0x1037CBA8 → 0x1037CD3C → init → 0x40028888`，不再弹回 0。
+基址证据见 [evidence/bootrom-base.md](evidence/bootrom-base.md)。
 
 ### 2. 镜像内 init 会自己建表、开 MMU、设 VBAR
 
-`0x1035CE30..0x1035D040` 是一段完整的 init 安装器：
+`0x1037CE30..0x1037D040` 是一段完整的 init 安装器（旧文档标的 `0x1035CE30`
+是 `payload-base=0x10000000` 的标注，低 `0x20000`）：
 
 - 读 `0x400E8450`，写 `0x400E8454 = 0x9000`、`0x400E8458 = 0x42400000`；
-- 调用 `0x1035D17C`/`0x1035D184`——镜像里这两个函数都是 `bx lr`，是
+- 调用 `0x1037D17C`/`0x1037D184`——镜像里这两个函数都是 `bx lr`，是
   **boot-ROM 服务占位**；
-- 在 `0x1035D424` 写 `TTBCR = 0xB1003104`（EAE=1）、
+- 在 `0x1037D424` 一带写 `TTBCR = 0xB1003104`（EAE=1）、
   `TTBR1 = 0x40000000`、`TTBR0 = 0x40001000`；
-- 写 `SCTLR = 0x1005`（M=1），然后写 `VBAR = 0x10020000`；
+- 写 `SCTLR = 0x1005`（M=1），然后写 `VBAR = 0x10020000`（指回 file 0 的向量表）；
 - 写 `0x4007C2E0 = 0x10`、`0x4007C2E4 = 1`、`0x2E0014EC = 0x80000000`；
 - 最后 `ldr ip,[pc,#0x108]` 取到 `0x40028FF8`，`bx ip` 交班。
 
@@ -134,7 +147,7 @@ python3 tools/run.py --payload "$FW/b1330_131.bin" --init --e5-tables \
 
 `0x40000000`/`0x40001000` 没有页表时，MMU 打开后的第一次取指就
 translation fault：QEMU 的 LPAE 表遍历以 **size=8** 读这两个地址，随后
-`IFSR=0x205/0x206`、`IFAR=0x1035D5D4`；`VBAR` 还是 0，异常向量又落在 `0x0C`，
+`IFSR=0x205/0x206`、`IFAR=0x1037D5D4`；`VBAR` 还是 0，异常向量又落在 `0x0C`，
 于是递归 abort。2 秒内可看到上千次 prefetch abort。
 
 `--e5-tables` 在 `0x40000000` 映射 256 KiB handler RAM，并写入两张 4 项
@@ -145,19 +158,19 @@ boot ROM 的页表；它只证明“init 自身没有缺页表逻辑”，并把
 
 ### 4. CPU 必须是 LPAE 核
 
-同一入口用 `-cpu cortex-a9`：`0x1035D45C` 的 `mcrr p15,#1,r0,r1,c2`
-（64 位 TTBR1 写）直接 undefined，LR=`0x1035D460`。这排除了 A9 假设，
+同一入口用 `-cpu cortex-a9`：`0x1037D45C` 的 `mcrr p15,#1,r0,r1,c2`
+（64 位 TTBR1 写）直接 undefined，LR=`0x1037D460`。这排除了 A9 假设，
 与 init 的 `TTBCR.EAE=1` 一致；默认 CPU 因此是 `cortex-a15`（A7 同类）。
-`0x40028FF8` 处的 boot ROM 代码仍然缺失——handler RAM 全零，PC 从
-`0x40028FF8` 每 4 字节滑行到 `0x40040000`，之后进入诊断窗口。
+真实 reset 还要过 `0x1037CC0C` 的 MIDR gate（variant=0、revision=4），
+`-cpu cortex-a15,midr=0x410FC0F4` 实测可过。
 
 ## 机器模型（一句话版）
 
 | 项目 | 取值 | 依据 |
 | --- | --- | --- |
 | CPU | 1× Cortex-A15（`-cpu` 可换 A7/A9） | init 使用 LPAE `mcrr`；A9 实测 undefined |
-| 主镜像 | `b1330_131.bin` @ `0x10000000`，flash 32 MiB | 向量表在 `0x10000000`，reset/异常指针都在镜像基址之上 |
-| 初始 PC | `0x1037CBA8`（`--init` 改 `0x1035CE30`） | 向量表 reset 字 / init 首地址 |
+| 主镜像 | `b1330_131.bin` @ `0x10020000`，flash 32 MiB | 向量表在 file 0x0 = VA `0x10020000`；见 [evidence/bootrom-base.md](evidence/bootrom-base.md) |
+| 初始 PC | `0x1037CBA8`（`--init` 改 `0x1037CE30`） | 向量表 reset 字 / init 首地址 |
 | handler RAM | `0x40000000`，可映射 256 KiB；`--e5-tables` 额外铺 LPAE 表 | 异常向量 `0x4002xxxx`、init 的 TTBR1 基址 |
 | RAM（辅助栈） | `0x90000000`，128 MiB | **继承 E4 假设**，没有 D850 证据；只用于栈/halt |
 | 低内存 | `0x0..0xFFFF`，`0xFF0` halt 窗口 | 辅助启动返回地址 |

@@ -7,10 +7,10 @@
  * not a complete EXPEED 5 model.  It exists to answer a small, ordered set
  * of questions about a locally supplied, already decrypted b1330 module:
  *
- *   D0  does the image load at 0x10000000 and start at the reset word
- *       0x1037CBA8 with the expected CPU state?
- *   D1  what does the reset stub actually need from the boot ROM?
- *   D2  does the in-image init installer at 0x1035CE30 reach MMU enable
+ *   D0  does the image load at 0x10020000 (file 0 = VA 0x10020000) and
+ *       start at the reset word 0x1037CBA8 with the expected CPU state?
+ *   D1  what does the reset handler actually need from the boot ROM?
+ *   D2  does the in-image init installer at 0x1037CE30 reach MMU enable
  *       and which registers does it program?
  *   D3  what is the first missing fixture after that point?
  *
@@ -22,12 +22,12 @@
  *
  * Inputs (nothing is downloaded or embedded):
  *   -kernel  FILE   the decrypted main image, normally b1330_131.bin
- *   -machine nikon-d850,payload=FILE,payload-base=0x10000000,entry=ADDR
+ *   -machine nikon-d850,payload=FILE,payload-base=0x10020000,entry=ADDR
  *
- * The default profile maps the payload into the flash window at 0x10000000
+ * The default profile maps the payload into the flash window at 0x10020000
  * and enters the reset word.  The EXPEED-4 RAM window at 0x90000000 is used
  * only for the assisted stack and the halt trampoline.  See
- * nikon-d850-lab.h and ../docs/boot-chain.md.
+ * nikon-d850-lab.h and ../evidence/bootrom-base.md.
  */
 
 #include "qemu/osdep.h"
@@ -2225,10 +2225,11 @@ static void nikon_d850_init(MachineState *machine)
                    sizeof(cpu->env.regs[0]) * 13);
             cpu_set_pc(cs, start);
         } else {
-            /* Assisted startup: D850's reset word is a boot-service sled,
-             * not a function prologue.  Supply the SVC state and a stack
-             * the real boot ROM would have provided; LR points at the halt
-             * window so a stray `pop {..., pc}` is visible. */
+            /* Assisted startup: supply the SVC state and a stack the real
+             * boot ROM would have provided; LR points at the halt window so
+             * a stray `pop {..., pc}` is visible.  With the correct payload
+             * base (0x10020000) the reset word is a real handler and this
+             * path is only needed for `--init` experiments. */
             cpu->env.uncached_cpsr = ARM_CPU_MODE_SVC | CPSR_I | CPSR_F;
             cpu->env.thumb = 0;
             /* The real boot ROM enables VFP before the payload; the assisted

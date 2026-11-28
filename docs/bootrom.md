@@ -170,7 +170,11 @@ Fenestra live delta 把文件偏移钉在 `0x178E290`/`0x17BD380`（不是早先
 - init 0 异常，`bx ip` 进入 `0x40028FF8` 的 **ARM** 代码；
 - stage-2 走到 `0x400290C8 → 0x4000094C`，写
   `0xC0111450/54/58/5C`、`0xC0111880/84`；
-- 随后 `0x400034B8` 的 Thumb 函数指针在 ARM 状态执行，undefined。
+- 随后 `0x400034B8` 按 Thumb 正常执行（`[0x400291B8]=0x4000094D`，`bx ip`
+  进 Thumb；`0x400034B8` 是 `ldr r0,[pc,#0]; bx lr` 的 veneer，返回
+  `0x103A3F70` 后回到 `0x4000095A`）。**不是** undef 点；旧记录把
+  `payload-base=0x10000000` 造成的偏移算到了它头上，详见
+  [evidence/bootrom-base.md](../evidence/bootrom-base.md)。
 
 真实 reset（`entry=0x1037CBA8`、`payload-base=0x10020000`）则停在
 `0x1037CC0C` 的 MIDR gate，转到 `0x1037D040` 的 WFI；Cortex-A15 的 MIDR
