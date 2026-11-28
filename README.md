@@ -31,12 +31,12 @@ Nikon D850（EXPEED 5 / E5）固件研究用的 QEMU 验证原型：一个 `niko
 
 | 项目 | 状态 |
 | --- | --- |
-| 机器 `nikon-d850` | ✅ 已写并在 QEMU 11.1.0 上编译、实跑 |
+| 机器 `nikon-d850` | ✅ 本机 WSL2 从源码构建通过（无管理员/无 Store，见 [docs/build.md](docs/build.md) §7）；QEMU 11.1.0 实跑 |
 | 镜像装入 | ✅ `b1330_131.bin`（25,671,414 B）；payload 基址 **`0x10020000`**（Fenestra 基址，file 0 = VA `0x10020000`），见 [evidence/bootrom-base.md](evidence/bootrom-base.md) |
 | reset 字 `0x1037CBA8` | ✅ 真 reset handler：file `0x35CBA8` = `ldr pc` → `msr cpsr` → 关 cache；真实 reset 已越过 MIDR gate 进入 `0x40028FF8` stage-2 和 boot ROM |
 | M1：MMU/bootarg | ✅ 安全 `TTBR0=0x10389000`（**字面量本身，不随基址变**）；虚拟 `0x400E8450` → 物理 `0x800E8450`，已加 bootarg 别名 |
 | M2：T-Kernel | ⚠️ T-Kernel 在 `0x40000000` 窗内（`init_kernel`/`start_system`/`FirstLoad1`）；停在 `0x400022F8` 的输入/命令循环；静态 shell 命令表只有 `Help` |
-| 真实 reset 实跑 | ⚠️ 越过 `0x1037CC0C` MIDR gate（`midr=0x410FC0F4`）→ init → `lr=0x40028888`；停在 `0x4007C5D0` 服务槽为 0 |
+| 真实 reset 实跑 | ✅ 2026-11-28 实测（[evidence/m2-rerun.md](evidence/m2-rerun.md)）：MIDR gate（`midr=0x410FC0F4`）→ `0x40028FF8` → boot monitor `0x40002302`；0 undef、1 个 non-fatal data abort（`DFAR=0xC`） |
 | 未建模 MMIO | ✅ 当前路径只剩 6 个：`0x51000020`、`0x51200010/14/18`、`0x512D0000`、`0x5E0014EC` |
 | CPU 假设 | ✅ LPAE（`mcrr` 写 TTBR）；真实 reset 需 `midr=0x410FC0F4` 才过 MIDR gate |
 | M-core `nikon-d850-mcore`（a1330） | ✅ 跑过 reset/时钟/命令块，停在 idle `0xC05E`；无异常，未找到 console TX |

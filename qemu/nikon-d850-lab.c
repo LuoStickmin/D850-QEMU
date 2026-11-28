@@ -1898,8 +1898,8 @@ static void nikon_d850_init(MachineState *machine)
             if (D850_BOOT_CONTEXT_OFF + 4 <= D850_BOOTROM_SIZE) {
                 stl_le_p(p + D850_BOOT_CONTEXT_OFF, 1);
                 info_report("nikon-d850: boot context [0x%08" PRIx64
-                            "] = 1", D850_BOOTROM_BASE +
-                            D850_BOOT_CONTEXT_OFF);
+                            "] = 1", (uint64_t)(D850_BOOTROM_BASE +
+                            D850_BOOT_CONTEXT_OFF));
             }
         }
 

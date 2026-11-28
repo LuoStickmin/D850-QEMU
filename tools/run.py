@@ -139,7 +139,7 @@ def build_command(qemu: Path, args: argparse.Namespace, run_dir: Path) -> list[s
     debug = ",".join(["guest_errors", "int", *args.trace])
     cmd = [
         str(qemu), "-M", build_machine_opts(args),
-        "-cpu", args.cpu,
+        "-cpu", args.cpu + ("," + args.cpu_extra if args.cpu_extra else ""),
         "-m", args.ram,
         "-smp", str(args.smp),
         "-display", "none",
@@ -240,6 +240,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--qemu", help="qemu-system-arm with the nikon-d850 machine")
     parser.add_argument("--cpu", default=DEFAULT_CPU,
                         choices=("cortex-a15", "cortex-a7", "cortex-a9"))
+    parser.add_argument("--cpu-extra", default="",
+                        help="extra -cpu properties appended after --cpu, "
+                             "e.g. midr=0x410FC0F4 (needed for the real reset)")
     parser.add_argument("--ram", default="128M")
     parser.add_argument("--smp", type=int, default=1, choices=(1, 2))
     parser.add_argument("--entry", type=lambda s: int(s, 0),

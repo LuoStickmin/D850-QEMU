@@ -136,8 +136,9 @@ def main():
         take = min(ln, n - f, a.size - d)
         if take > 0:
             win[d:d + take] = data[f:f + take]
-    outbin = a.out if os.path.isabs(a.out) \
-        else os.path.join(os.path.dirname(os.path.abspath(p)), a.out)
+    # v4.1: relative --out is resolved against the current directory, not the
+    # firmware directory (v3/v4.0 wrote into e.g. nov7/patch_repos/runs/).
+    outbin = a.out if os.path.isabs(a.out) else os.path.join(os.getcwd(), a.out)
     with open(outbin, "wb") as fh:
         fh.write(win)
     print("\n已写出 %s (%d B, 非零 %d)"

@@ -113,10 +113,62 @@ qemu-system-arm \
   -kernel b1330_131.bin -no-reboot -nic none
 ```
 
-加 `--init` 等价于 `entry=0x1035ce30`；加 `--e5-tables` 等价于
-`e5-tables=on`。
+加 `--init` 等价于 `entry=0x1037ce30`；`--cpu-extra midr=0x410FC0F4` 用于
+真实 reset 过 MIDR gate。
 
-## 7. 测试
+## 7. 无管理员 / 无 Store 的 WSL2 构建（2026-11-28 实测）
+
+精简版 Windows 10 也能建：用 `wsl --import` 导入 Ubuntu base rootfs，不经过
+Microsoft Store，也不需要当前进程有管理员权限（WSL 功能本身已启用即可）。
+
+```powershell
+# 1. 官方最小 rootfs（29.8 MB）
+curl.exe -L -o C:\Users\Ivan\wsl\ubuntu-base-22.04.5.tar.gz `
+  https://cdimage.ubuntu.com/ubuntu-base/releases/22.04/release/ubuntu-base-22.04.5-base-amd64.tar.gz
+wsl --import D850-Ubuntu C:\Users\Ivan\wsl\D850-Ubuntu `
+  C:\Users\Ivan\wsl\ubuntu-base-22.04.5.tar.gz --version 2
+wsl -d D850-Ubuntu -- bash -lc "cat /etc/os-release"
+```
+
+```sh
+# 2. 依赖（ubuntu-base 没有 CA，先用 http 镜像）
+cat > /etc/apt/sources.list <<'EOF'
+deb http://mirrors.aliyun.com/ubuntu/ jammy main restricted universe multiverse
+deb http://mirrors.aliyun.com/ubuntu/ jammy-updates main restricted universe multiverse
+deb http://mirrors.aliyun.com/ubuntu/ jammy-backports main restricted universe multiverse
+deb http://mirrors.aliyun.com/ubuntu/ jammy-security main restricted universe multiverse
+EOF
+apt-get update
+apt-get install -y --no-install-recommends \
+  ca-certificates curl git build-essential ninja-build pkg-config \
+  libglib2.0-dev libpixman-1-dev zlib1g-dev libfdt-dev \
+  python3 python3-venv python3-pip python3-tomli xz-utils file
+
+# 3. 源码（GitHub tarball，不含 submodules）
+curl -L -o qemu.tar.gz https://codeload.github.com/qemu/qemu/tar.gz/refs/tags/v11.1.0
+tar xzf qemu.tar.gz && cd qemu-11.1.0
+python3 /path/to/D850-QEMU/qemu/prepare_source.py .
+
+# 4. 预填 subprojects（本机 WSL 的 gitlab TLS 会断，meson 自己拉会失败）
+#    版本取 subprojects/*.wrap 里的 revision
+curl -L https://codeload.github.com/qemu/keycodemapdb/tar.gz/<rev> | \
+  tar xz -C subprojects/keycodemapdb --strip-components=1
+#    dtc / berkeley-testfloat-3 / berkeley-softfloat-3 同理，
+#    再把 subprojects/packagefiles/<name>/* 复制进去（wrap 的 patch_directory）
+
+# 5. 构建（2 核约 1h45m，2131 个目标）
+./configure --target-list=arm-softmmu \
+  --disable-docs --disable-tools --disable-guest-agent \
+  --disable-slirp --disable-capstone --disable-werror \
+  --disable-gtk --disable-sdl --disable-vnc
+ninja -C build qemu-system-arm
+build/qemu-system-arm -M help | grep nikon
+```
+
+三个坑：`ubuntu-base` 无 CA（→ http 源）；Python 3.10 的 `mkvenv` 需要
+`tomli`（→ `python3-tomli`）；gitlab 的 git TLS 会断（→ 手工填 subprojects）。
+
+## 8. 测试
 
 ```sh
 python3 tests/run_tests.py
@@ -125,7 +177,7 @@ python3 tests/run_tests.py
 11 个主机侧用例：`prepare_source` 幂等/版本适配、`run.py` 的机器参数、
 异常/MMIO/halt 解析、Markdown 链接完整性。测试不需要 QEMU 构建。
 
-## 8. 常见问题
+## 9. 常见问题
 
 **`-M help` 里没有 `nikon-d850`**：机器是编译期注册的，stock QEMU 不能运行时加载。
 必须用本仓库的 overlay 重新编译 `qemu-system-arm`。
@@ -140,7 +192,7 @@ python3 tests/run_tests.py
 **编译警告 `CharFrontend`/`CharBackend`**：10.x 源码树请用
 `prepare_source.py` 自动改写，不要手工交换。
 
-## 9. 贡献、法律与安全
+## 10. 贡献、法律与安全
 
 - 贡献规则、DCO 与禁止提交的内容：[CONTRIBUTING.md](../CONTRIBUTING.md) /
   [CONTRIBUTING.en.md](../CONTRIBUTING.en.md)

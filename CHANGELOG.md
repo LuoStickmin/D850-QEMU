@@ -1,5 +1,38 @@
 # Changelog
 
+## 0.3.3 — 2026-11-28
+
+Built the overlay from source on this host and re-ran the M2 experiments with
+the corrected payload base. Evidence: [evidence/m2-rerun.md](evidence/m2-rerun.md).
+
+### Built
+
+- WSL2 (Ubuntu 22.04 base rootfs imported with `wsl --import`; no admin, no
+  Store) + QEMU 11.1.0 `arm-softmmu` + `nikon-d850` overlay → 98 MB
+  `qemu-system-arm`, 2131 ninja targets. The recipe and its three gotchas
+  (`http` apt mirror, `python3-tomli`, gitlab TLS → pre-seeded `subprojects/`)
+  are in [docs/build.md](docs/build.md).
+
+### Measured
+
+- assisted init at `0x1037CE30` (`payload-base=0x10020000`, seg1+2+3 bootrom):
+  **0 exceptions**, reaches `0x40028FF8` and `0x10235618`.
+- real reset `0x1037CBA8` with `midr=0x410FC0F4`: passes the MIDR gate,
+  reaches `0x40028FF8` and the boot-monitor loop at `0x40002302`, 1 data abort
+  (`DFAR=0xC`, non-fatal) and **0 undef**.
+
+### Retracted
+
+- 0.1.7/0.1.8 "GUI needs the EXPEED custom cp1 modelled": the `0x10235618`
+  `mcrr2 p1` undef does not happen with the correct base — the same literal
+  points at a Thumb function entry there.
+- `tools/run.py --cpu-extra` added so `midr=...` can be passed through.
+
+### Fixed
+
+- `tools/rebuild_bootrom.py`: a relative `--out` now resolves against the
+  current directory (it used to land next to the firmware).
+
 ## 0.3.2 — 2026-11-28
 
 Correct the b1330 payload base (`0x10020000`) and the conclusions that

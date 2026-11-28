@@ -33,12 +33,12 @@ host-assisted and labelled as such.
 
 | Item | Status |
 | --- | --- |
-| `nikon-d850` machine | done; builds and runs on QEMU 11.1.0 |
+| `nikon-d850` machine | built from source on this host (WSL2, no admin/Store — [docs/build.md](docs/build.md) §7); runs on QEMU 11.1.0 |
 | Image load | `b1330_131.bin` (25,671,414 B); payload base is **`0x10020000`** (Fenestra base, file 0 = VA `0x10020000`) — see [evidence/bootrom-base.md](evidence/bootrom-base.md) |
 | Reset word `0x1037CBA8` | real reset handler (file `0x35CBA8`: `ldr pc` → `msr cpsr` → cache off); real reset passes the MIDR gate, enters `0x40028FF8` stage-2 and boot ROM |
 | M1: MMU/bootarg | secure `TTBR0=0x10389000` (a literal, not a shifted label); virtual `0x400E8450` → physical `0x800E8450`; bootarg alias added |
 | M2: T-Kernel | T-Kernel lives in the `0x40000000` window (`init_kernel`/`start_system`/`FirstLoad1`); sits in the `0x400022F8` input/command loop; the static shell table only holds `Help` |
-| Real-reset run | passes `0x1037CC0C` (`midr=0x410FC0F4`) → init → `lr=0x40028888`; stops on the zero `0x4007C5D0` service slot |
+| Real-reset run | measured 2026-11-28 ([evidence/m2-rerun.md](evidence/m2-rerun.md)): MIDR gate (`midr=0x410FC0F4`) → `0x40028FF8` → boot monitor `0x40002302`; 0 undef, 1 non-fatal data abort (`DFAR=0xC`) |
 | Unmodelled MMIO | only 6 left: `0x51000020`, `0x51200010/14/18`, `0x512D0000`, `0x5E0014EC` |
 | CPU | LPAE; real reset needs `midr=0x410FC0F4` to pass the MIDR gate |
 | M-core `nikon-d850-mcore` (a1330) | boots through reset/clock/command blocks to idle `0xC05E`; no exception, no console TX found |

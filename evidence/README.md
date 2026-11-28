@@ -18,6 +18,7 @@
 | [full-firmware-scope.md](full-firmware-scope.md) | 全固件 TOC/模块扫描 | a1330/wma/tpj/b1330 均无 `0x90001046` 直接初始化；更像 boot ROM |
 | [m1-mmu.md](m1-mmu.md) | M1：TTBR/0x800E8450 别名 | 真实 reset 过 `0x1037CD3C`，进入 `0x40028FF8` stage-2 |
 | [m2-tkernel.md](m2-tkernel.md) | M2：T-Kernel 入口初步（2026-11-28 修订） | T-Kernel 在 `0x40000000` 窗内；停在 `0x400022F8` 命令循环；静态 shell 只有 `Help`；服务槽 `0x4007C5D0` 为 0 |
+| [m2-rerun.md](m2-rerun.md) | **2026-11-28 实跑复跑**（本机构建 QEMU 11.1.0） | 正确基址下 assisted init 0 异常并跑到 `0x10235618`（cp1 undef 消失）；real reset 进 boot monitor `0x40002302` |
 | [working-loader.md](working-loader.md) | D850 working loader 短分析 | 补丁在 a1330；`WLM1P`/`CORE.WLM`；日志插桩点 |
 | [assisted-gui.md](assisted-gui.md) | assisted 冷调用 GUI 路线 | APPMENU 是状态 handler；LCD init `0x1033A3F4` 可调用；无 framebuffer |
 

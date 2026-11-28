@@ -13,6 +13,7 @@ import run  # noqa: E402
 
 def args(**overrides) -> argparse.Namespace:
     base = dict(payload_base=0x10020000, entry=0x1037CBA8,
+                cpu="cortex-a15", cpu_extra="", ram="128M", smp=1,
                 flash_size=0x2000000, aux2_base=0x40000000,
                 aux2_size=0, e5_tables=False, bootrom=None,
                 boot_tables=False, boot_tables_base=0x40708000,
