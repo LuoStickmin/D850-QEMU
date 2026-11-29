@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.3.9 — 2026-11-29
+
+Boot monitor shell works end-to-end on stock b1330.
+
+- The `0x400009B8` abort was `r5 = 0x400E8464` being zero: the boot code
+  expects a device-object pointer there.
+- Added a 4-byte overlay at PA `0x80000A60` returning the console-object slot
+  `0x4007C3D0`, so `r5` resolves to the fabricated console object.
+- Normal boot now prints:
+  ```text
+  TM> Help
+  Help(H)
+  TM>
+  ```
+- One non-fatal data abort remains at PC `0x40017576`/LR `0x40028888`;
+  the shell still executes commands.
+- Evidence: [evidence/console-dram.md](evidence/console-dram.md).
+
 ## 0.3.8 — 2026-11-29
 
 DRAM console works: the boot monitor's serial path produces output.

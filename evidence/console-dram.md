@@ -51,8 +51,51 @@ R13(SP) = 0x40711450
 DFAR = 0xC
 ```
 
-T-Kernel 的异常处理已经通过 console 打印出来。  
-下一步是查 `0x400009B8` 为什么 abort，以及它是否由 console/DRAM 初始化顺序引起。
+根因：`0x400009B4` 的 `ldr r0,[r5]` 中 `r5 = 0x400E8464`，该槽为 0，
+随后 `str r3,[r0,#0xC]` 写地址 `0xC`。
+
+boot 代码在 `0x40000A60` 的字面量原本是 `0x400E8464`；它期望那里有一个
+设备对象指针。console 夹具只建立了 `0x4007C3D0` 的 console 对象指针。
+
+## shell 已打通
+
+在 PA `0x80000A60` 再加一个 4 字节 overlay，返回 `0x4007C3D0`，让
+`r5` 指向已建立的 console 对象槽：
+
+```text
+PA 0x80000A60 -> 0x4007C3D0
+```
+
+用 **stock b1330 + bootrom_seg3 + console=on** 正常启动，UART 输出：
+
+```text
+Unexpected exception/interrupt occurred
+...
+TM> Help
+
+Help(H)
+
+TM>
+```
+
+已看到：
+
+- `TM>` 提示符；
+- 输入 `Help`；
+- shell 执行并回显 `Help(H)`；
+- 再次回到 `TM>`。
+
+仍有一个 **非致命** data abort：
+
+```text
+R15(PC) = 0x40017576
+R14(LR) = 0x40028888
+R13(SP) = 0x407113F8
+R5 = 0
+R6 = 0x400E8464
+```
+
+它在 shell 打印前后出现，但不阻止 `Help` 执行；下一步再查这个设备对象路径。
 
 ## 复现
 

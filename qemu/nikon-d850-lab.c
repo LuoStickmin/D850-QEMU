@@ -130,6 +130,7 @@ typedef struct NikonD850MachineState {
     MemoryRegion console_lit1;  /* literal overlay at PA 0x80001F28            */
     MemoryRegion console_lit2;  /* literal overlay at PA 0x80028704            */
     MemoryRegion console_lit3;  /* literal overlay at PA 0x8002873C            */
+    MemoryRegion console_lit4;  /* literal overlay at PA 0x80000A60            */
     uint32_t console_shadow[2]; /* {object ptr, service stub ptr}              */
     GByteArray *console_rx;     /* pending input bytes                         */
     unsigned con_events;        /* rate-limit counter for d850-con lines       */
@@ -572,6 +573,24 @@ static uint64_t d850_console_lit2_read(void *opaque, hwaddr addr,
 
 static const MemoryRegionOps d850_console_lit2_ops = {
     .read = d850_console_lit2_read,
+    .write = d850_console_lit_write,
+    .endianness = DEVICE_LITTLE_ENDIAN,
+    .valid.min_access_size = 1,
+    .valid.max_access_size = 4,
+    .impl.min_access_size = 1,
+    .impl.max_access_size = 4,
+};
+
+/* 0x40000A60 is the literal the boot code loads into r5 before reading the
+ * console-object pointer; point it at the canonical 0x4007C3D0 slot. */
+static uint64_t d850_console_lit4_read(void *opaque, hwaddr addr,
+                                       unsigned size)
+{
+    return 0x4007C3D0;
+}
+
+static const MemoryRegionOps d850_console_lit4_ops = {
+    .read = d850_console_lit4_read,
     .write = d850_console_lit_write,
     .endianness = DEVICE_LITTLE_ENDIAN,
     .valid.min_access_size = 1,
@@ -2375,6 +2394,11 @@ static void nikon_d850_init(MachineState *machine)
                                   "nikon-d850.console-lit3", 4);
             memory_region_add_subregion_overlap(sysmem, 0x8002873C,
                                                 &s->console_lit3, 3);
+            memory_region_init_io(&s->console_lit4, OBJECT(s),
+                                  &d850_console_lit4_ops, s,
+                                  "nikon-d850.console-lit4", 4);
+            memory_region_add_subregion_overlap(sysmem, 0x80000A60,
+                                                &s->console_lit4, 3);
             s->console_rx = g_byte_array_new();
             if (s->console_input) {
                 gchar *data = NULL;
