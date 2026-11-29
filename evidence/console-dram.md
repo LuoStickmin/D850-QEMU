@@ -97,6 +97,42 @@ R6 = 0x400E8464
 
 它在 shell 打印前后出现，但不阻止 `Help` 执行；下一步再查这个设备对象路径。
 
+## 设备对象别名修复（2026-11-29）
+
+`0x40017576` 的 abort 来自：
+
+```text
+0x40017574  ldr r1, [r6]      ; r6 = 0x400E8464 -> 0
+0x40017576  str r0, [r1,#0x44]
+```
+
+`0x400E8464` 应该持有与 `0x4007C3D0` 相同的设备对象指针。
+直接写 DRAM 会被启动拷贝覆盖，因此用 **4-byte alias**：
+
+```text
+PA 0x800E8464 = alias of DRAM word [0x8007C3D0]
+```
+
+这样 guest 读 `[0x400E8464]` 得到的就是 console 对象 `r4`。
+
+修复后正常启动不再打印异常 dump，UART 变成：
+
+```text
+!ERROR! init_kernel
+
+TM> Help
+
+Help(H)
+
+TM>
+```
+
+也就是说：
+
+- shell 仍然可用；
+- 非致命 data abort 消失；
+- 现在暴露的是 T-Kernel `init_kernel` 失败。
+
 ## 复现
 
 ```sh

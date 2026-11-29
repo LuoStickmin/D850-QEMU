@@ -131,6 +131,7 @@ typedef struct NikonD850MachineState {
     MemoryRegion console_lit2;  /* literal overlay at PA 0x80028704            */
     MemoryRegion console_lit3;  /* literal overlay at PA 0x8002873C            */
     MemoryRegion console_lit4;  /* literal overlay at PA 0x80000A60            */
+    MemoryRegion console_dev;   /* alias of [0x8007C3D0] at PA 0x800E8464      */
     uint32_t console_shadow[2]; /* {object ptr, service stub ptr}              */
     GByteArray *console_rx;     /* pending input bytes                         */
     unsigned con_events;        /* rate-limit counter for d850-con lines       */
@@ -2399,6 +2400,14 @@ static void nikon_d850_init(MachineState *machine)
                                   "nikon-d850.console-lit4", 4);
             memory_region_add_subregion_overlap(sysmem, 0x80000A60,
                                                 &s->console_lit4, 3);
+            /* 0x400E8464 is a second global that must hold the same device
+             * object pointer as 0x4007C3D0; alias the DRAM word instead of
+             * copying a stale value. */
+            memory_region_init_alias(&s->console_dev, OBJECT(s),
+                                     "nikon-d850.console-dev",
+                                     &s->dram8000, 0x7C3D0, 4);
+            memory_region_add_subregion_overlap(sysmem, 0x800E8464,
+                                                &s->console_dev, 3);
             s->console_rx = g_byte_array_new();
             if (s->console_input) {
                 gchar *data = NULL;

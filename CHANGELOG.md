@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.4.0 — 2026-11-29
+
+Remove the non-fatal data abort; expose the real `init_kernel` failure.
+
+- Aliased PA `0x800E8464` to the DRAM word `[0x8007C3D0]` so the boot code's
+  second device-object global resolves to the console object.
+- No more exception dump; UART now shows:
+  ```text
+  !ERROR! init_kernel
+
+  TM> Help
+  Help(H)
+  TM>
+  ```
+- The shell is stable; the current failure is T-Kernel `init_kernel`.
+- Evidence: [evidence/console-dram.md](evidence/console-dram.md).
+
 ## 0.3.9 — 2026-11-29
 
 Boot monitor shell works end-to-end on stock b1330.
