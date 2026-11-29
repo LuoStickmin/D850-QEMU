@@ -8,6 +8,7 @@
 
 | 文件 | 内容 | 关键结果 |
 |---|---|---|
+| [d850-watch.md](d850-watch.md) / [.en](d850-watch.en.md) | **控制块写探针（2026-11-29）** | real reset 30 s 内 `0x4007C000..0x4007CFFF` **零写**：命令表、console 对象、服务槽都是静态数据；注册代码在 `0x400009A4` 但没执行 |
 | [bootrom-base.md](bootrom-base.md) / [.en](bootrom-base.en.md) | **基址更正（2026-11-28）** | payload 基址是 `0x10020000`；本文其余页里的 `0x1035xxxx` 代码地址 +`0x20000`；字面量常量不变 |
 | [m2-rerun.md](m2-rerun.md) / [.en](m2-rerun.en.md) | **2026-11-28 实跑复跑**（本机构建 QEMU 11.1.0） | 正确基址下 assisted init 0 异常并跑到 `0x10235618`（cp1 undef 消失）；real reset 进 boot monitor `0x40002302` |
 | [d850-reset.md](d850-reset.md) | 从 reset 字 `0x1037CBA8` 起跑 | 0 异常、0 MMIO；PC 弹回 0 并滑到 halt（**旧基址 `0x10000000` 的结果，见 [bootrom-base.md](bootrom-base.md)**） |

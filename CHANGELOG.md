@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.3.5 — 2026-11-29
+
+Boot-monitor control-block write watch: who (never) initialises the shell table,
+the console object and the service slot. Evidence:
+[evidence/d850-watch.md](evidence/d850-watch.md).
+
+### Added
+
+- `-M nikon-d850,watch=on`: the `0x4007C000..0x4007CFFF` page is served by an
+  MMIO overlay that forwards to the bootrom RAM and logs every guest write with
+  its PC (`d850-watch: pc=... wr addr=... value=...`), marking the three slots
+  (`0x4007C3B8`, `0x4007C3D0`, `0x4007C5D0`) as `hot`.
+
+### Measured
+
+- assisted init validates the probe: it catches the documented
+  `0x4007C2E0=0x10` / `0x4007C2E4=1` writes and the stage-2 writes at
+  `0x4007C348/34C`, plus a zero-fill of `0x4007C000..0x4007C0B4`.
+- a 30 s real reset writes **nothing** in that page, although it reaches
+  `0x40028FF8` and the shell loop at `0x40002302`. The console object, the
+  shell table and the service dispatch slot are static image data; the code we
+  execute never fills them. The registration `ldr r0,=0x4007C3D0; str r4,[r0]`
+  exists at `0x400009A2/A4` but is not reached by either path.
+
+### Noted
+
+- `0x40028708` / `0x400286D0` take the device routine from `[0x4007C5D0]`
+  (`r0={handle,len,buf,consumed}`, `r1=0x80840400`), so the whole console
+  stack is dead while that slot is 0; 72 references to it exist in the window.
+
 ## 0.3.4 — 2026-11-29
 
 Add the English counterparts of the 2026-11-28 correction/re-run evidence.

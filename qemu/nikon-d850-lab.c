@@ -115,6 +115,10 @@ typedef struct NikonD850MachineState {
     bool bootrom_tables;        /* install LPAE tables for bootrom_path     */
     bool bootrom_thumb;         /* set bit0 of the stage-2 hand-off literal */
     bool boot_context;          /* preset 0x400A761C for the stage-2 callback */
+    bool watch;                 /* log writes in the 0x4007C000 bootrom page   */
+    unsigned watch_events;      /* rate-limit counter for d850-watch lines     */
+    uint8_t *bootrom_ram;       /* host pointer into the bootrom RAM           */
+    MemoryRegion watch_mr;      /* write-watch overlay for that page           */
     uint64_t bootrom_tables_base; /* default 0x40708000                     */
     uint64_t bootrom_arg;       /* value to place at [0x400E8450]          */
     uint32_t boottimer_count;   /* diagnostic free-running counter         */
@@ -266,6 +270,65 @@ static void d850_probe_write(void *opaque, hwaddr addr, uint64_t value,
     }
     s->probe_events++;
 }
+
+/*
+ * The boot monitor keeps its control block in the 0x4007Cxxx page of the
+ * reconstructed window: 0x4007C3B8 is the shell command table, 0x4007C3D0 the
+ * console object pointer (NULL in the image, which is why putc/getc return -1
+ * and the shell spins at 0x40002302) and 0x4007C5D0 the service dispatch slot
+ * used by 0x40028868.  The page is RAM, so guest writes are invisible to the
+ * unmodelled-access probe; this overlay forwards reads/writes to the same RAM
+ * and logs the writes with the guest PC.
+ */
+#define D850_WATCH_BASE 0x4007C000
+#define D850_WATCH_SIZE 0x1000
+#define D850_WATCH_OFF  (D850_WATCH_BASE - D850_BOOTROM_BASE)
+
+static bool d850_watch_hot(uint64_t va)
+{
+    return (va >= 0x4007C3B8 && va < 0x4007C3C4) ||   /* shell table[0]   */
+           (va >= 0x4007C3D0 && va < 0x4007C3D4) ||   /* console object   */
+           (va >= 0x4007C5D0 && va < 0x4007C5D4);     /* service slot     */
+}
+
+static uint64_t d850_watch_read(void *opaque, hwaddr addr, unsigned size)
+{
+    NikonD850MachineState *s = opaque;
+    uint64_t value = 0;
+
+    memcpy(&value, s->bootrom_ram + D850_WATCH_OFF + addr, size);
+    return value;
+}
+
+static void d850_watch_write(void *opaque, hwaddr addr, uint64_t value,
+                             unsigned size)
+{
+    NikonD850MachineState *s = opaque;
+    uint64_t va = D850_WATCH_BASE + addr;
+    uint64_t pc = d850_guest_pc();
+
+    memcpy(s->bootrom_ram + D850_WATCH_OFF + addr, &value, size);
+
+    /* pc=0 is the rom loader filling the window at machine reset. */
+    if (pc != 0 && s->watch_events < 8192) {
+        qemu_log_mask(LOG_GUEST_ERROR,
+                      "d850-watch: pc=0x%08" PRIx64
+                      " wr addr=0x%08" PRIx64 " size=%u value=0x%08" PRIx64
+                      "%s\n", pc, va, size, value,
+                      d850_watch_hot(va) ? "  <-- hot" : "");
+    }
+    s->watch_events++;
+}
+
+static const MemoryRegionOps d850_watch_ops = {
+    .read = d850_watch_read,
+    .write = d850_watch_write,
+    .endianness = DEVICE_LITTLE_ENDIAN,
+    .valid.min_access_size = 1,
+    .valid.max_access_size = 8,
+    .impl.min_access_size = 1,
+    .impl.max_access_size = 8,
+};
 
 static const MemoryRegionOps d850_probe_ops = {
     .read = d850_probe_read,
@@ -1176,6 +1239,20 @@ static void nikon_d850_set_boot_context(Object *obj, bool value, Error **errp)
     s->boot_context = value;
 }
 
+static bool nikon_d850_get_watch(Object *obj, Error **errp)
+{
+    NikonD850MachineState *s = NIKON_D850_MACHINE(obj);
+
+    return s->watch;
+}
+
+static void nikon_d850_set_watch(Object *obj, bool value, Error **errp)
+{
+    NikonD850MachineState *s = NIKON_D850_MACHINE(obj);
+
+    s->watch = value;
+}
+
 static void nikon_d850_get_bootrom_tables_base(Object *obj, Visitor *v,
                                                const char *name, void *opaque,
                                                Error **errp)
@@ -1903,6 +1980,18 @@ static void nikon_d850_init(MachineState *machine)
             }
         }
 
+        if (s->watch) {
+            s->bootrom_ram = memory_region_get_ram_ptr(&s->bootrom);
+            memory_region_init_io(&s->watch_mr, OBJECT(s), &d850_watch_ops, s,
+                                  "nikon-d850.bootrom-watch",
+                                  D850_WATCH_SIZE);
+            memory_region_add_subregion_overlap(sysmem, D850_WATCH_BASE,
+                                                &s->watch_mr, 1);
+            info_report("nikon-d850: watching writes in "
+                        "0x%08x..0x%08x", D850_WATCH_BASE,
+                        D850_WATCH_BASE + D850_WATCH_SIZE);
+        }
+
         if (s->bootrom_tables && (s->bootrom_tables_base & 0xfff)) {
             error_report("nikon-d850: boot-tables-base 0x%08" PRIx64
                          " must be 4 KiB aligned",
@@ -2473,6 +2562,13 @@ static void nikon_d850_class_init(ObjectClass *oc, const void *data)
                                    nikon_d850_set_boot_context);
     object_class_property_set_description(oc, "boot-context",
         "Preset [0x400A761C]=1 to skip the uninitialized stage-2 callback");
+    object_class_property_add_bool(oc, "watch",
+                                   nikon_d850_get_watch,
+                                   nikon_d850_set_watch);
+    object_class_property_set_description(oc, "watch",
+        "Log guest writes in the bootrom control page 0x4007C000..0x4007CFFF "
+        "(shell table 0x4007C3B8, console object 0x4007C3D0, service slot "
+        "0x4007C5D0) with the writing PC");
     object_class_property_add(oc, "bootrom-tables-base", "uint64",
                               nikon_d850_get_bootrom_tables_base,
                               nikon_d850_set_bootrom_tables_base, NULL, NULL);
