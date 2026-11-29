@@ -10,7 +10,8 @@ are listed first.
 
 | File | What it is | Key result |
 |---|---|---|
-| [d850-watch.en.md](d850-watch.en.md) / [中文](d850-watch.md) | **Control-block write watch (2026-11-29)** | the real reset writes `0x4007C000..0x4007CFFF` **zero** times in 30 s: the shell table, console object and service slot are static data; the registration at `0x400009A4` never runs |
+| [console-attempt.en.md](console-attempt.en.md) / [中文](console-attempt.md) | **Console attempt (2026-11-29, unfinished)** | the object/stub/registers are installed and self-test fine, but the guest never reads the patched literals and the stub never runs; suspect a DRAM copy (VA→PA is not identity) |
+| [d850-watch.en.md](d850-watch.en.md) / [中文](d850-watch.md) | **Control-block write watch (2026-11-29)** | the real reset writes `0x4007C000..0x4007CFFF` **zero** times in 30 s: the shell table, console object and service slot are static data; the registration at `0x400009A4` never runs (**the zero-write result is subject to the VA→PA issue, see console-attempt**) |
 | [bootrom-base.en.md](bootrom-base.en.md) / [中文](bootrom-base.md) | **Base correction (2026-11-28)** | the payload base is `0x10020000`; `0x1035xxxx` code addresses elsewhere in this directory are `0x20000` low; literal constants do not shift |
 | [m2-rerun.en.md](m2-rerun.en.md) / [中文](m2-rerun.md) | **Re-run on 2026-11-28** (QEMU 11.1.0 built on this host) | with the correct base the assisted init runs with 0 exceptions up to `0x10235618` (cp1 undef gone); the real reset reaches the boot monitor at `0x40002302` |
 | [d850-reset.md](d850-reset.md) | Run from the reset word `0x1037CBA8` | 0 exceptions, 0 MMIO; PC pops back to 0 and slides into halt (**old base `0x10000000`, see [bootrom-base.en.md](bootrom-base.en.md)**) |

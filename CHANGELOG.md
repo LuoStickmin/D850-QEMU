@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.3.6 — 2026-11-29
+
+Console attempt: `console=on` scaffolding, and why it does not work yet.
+Evidence: [evidence/console-attempt.md](evidence/console-attempt.md).
+
+### Added
+
+- `-M nikon-d850,console=on[,console-input=FILE]`: a fabricated console object
+  at `0x400F0100` (handle 1), a pointer slot at `0x400F0300`, an ARM stub at
+  `0x400F0000` (assembled with `arm-none-eabi-as`) implementing the
+  `{handle,len,buf,consumed}` + `0x80840400/0x80830400` device ABI against
+  TX/RX registers at `0x400F0200`, and scripted input. Output goes to the
+  serial chardev.
+- `d850_load_bootrom` now copies the image into RAM at machine init instead of
+  registering a rom blob, so init-time literal patches survive reset.
+
+### Measured
+
+- the machine-side self-test reads `0x4007C3D0` back as `0x400f0100`, and the
+  guest does translate and execute the `putc`/`getc` blocks;
+- but the guest never reads the patched literal (`0x40001F28 = 0xDEADBEE0` is
+  never touched) and the stub at `0x400F0000` is never executed, so `uart.log`
+  stays at its previous single byte.
+
+### Hypothesis (next)
+
+The guest probably runs a copy of the window in DRAM: M1's TTBR1 maps
+`0x40000000..` to physical `0x80000000`, so patches at `PA 0x4000xxxx` would be
+invisible. The `d850-watch` "zero writes" result is subject to the same issue.
+The next build writes the same poison to `PA 0x80001F28` and sees which one is
+read.
+
 ## 0.3.5 — 2026-11-29
 
 Boot-monitor control-block write watch: who (never) initialises the shell table,

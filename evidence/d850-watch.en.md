@@ -75,7 +75,12 @@ The same run does reach `0x40028FF8` and the boot monitor at `0x40002302`
 (see [m2-rerun.en.md](m2-rerun.en.md)), so this is not "it never got there".
 
 In other words: **the shell table, the console object and the service slot are
-pure static data; the code we execute never fills them.** The assisted init
+pure static data; the code we execute never fills them.**
+
+> ⚠️ Added 2026-11-29: this "zero writes" result may be an artifact of the
+> **VA→PA mapping** — if the guest reads/writes a DRAM copy of the window
+> (`0x40000000 → 0x80000000`), the writes land at `0x8007Cxxx` and are missed
+> here. See [console-attempt.en.md](console-attempt.en.md). The assisted init
 only writes `0x4007C2E0/4`, `0x4007C348/34C` and zero-fills `0x4007C000..0x4007C0B4`
 (PC `0x10235628/2C`) — never those three slots.
 
