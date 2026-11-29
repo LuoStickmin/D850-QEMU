@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.3.8 — 2026-11-29
+
+DRAM console works: the boot monitor's serial path produces output.
+
+- Moved console object/stub/slots to the DRAM alias (`PA 0x800F0000`,
+  `0x800F0100`, `0x800F0300`, TX/RX `0x800F0200`).
+- Added 4-byte MMIO overlays for the console literals at PA `0x80001F28`,
+  `0x80028704`, `0x8002873C`; a plain DRAM write was overwritten by the guest's
+  boot-window copy.
+- Normal boot now emits 492 bytes of T-Kernel exception text over the serial
+  chardev, proving putc/getc → stub → TX works.
+- Remaining: the boot faults at PC `0x400009B8` (`DFAR=0xC`) before the shell
+  prompt; inspect that path next.
+- Evidence: [evidence/console-dram.md](evidence/console-dram.md).
+
 ## 0.3.7 — 2026-11-29
 
 Read-watch confirms the real reset executes the DRAM alias.

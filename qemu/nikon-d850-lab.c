@@ -127,6 +127,9 @@ typedef struct NikonD850MachineState {
     char *console_input;        /* file with bytes to feed to the console      */
     MemoryRegion console_page;  /* 0x4007C000 shadow holding the two pointers  */
     MemoryRegion console_regs;  /* 0x400F0200 TX/RX registers                  */
+    MemoryRegion console_lit1;  /* literal overlay at PA 0x80001F28            */
+    MemoryRegion console_lit2;  /* literal overlay at PA 0x80028704            */
+    MemoryRegion console_lit3;  /* literal overlay at PA 0x8002873C            */
     uint32_t console_shadow[2]; /* {object ptr, service stub ptr}              */
     GByteArray *console_rx;     /* pending input bytes                         */
     unsigned con_events;        /* rate-limit counter for d850-con lines       */
@@ -455,6 +458,15 @@ static const MemoryRegionOps d850_readwatch_hi_ops = {
 #define D850_CONSOLE_RXSTAT    0x400F0204
 #define D850_CONSOLE_RXDATA    0x400F0208
 #define D850_CONSOLE_SLOTS     0x400F0300
+/* Real reset runs the 0x40000000 window from the PA 0x80000000 alias. */
+#define D850_CONSOLE_DRAM_BASE 0x80000000
+#define D850_CONSOLE_STUB_PA   (D850_CONSOLE_DRAM_BASE + 0x000F0000)
+#define D850_CONSOLE_OBJ_PA    (D850_CONSOLE_DRAM_BASE + 0x000F0100)
+#define D850_CONSOLE_TX_PA     (D850_CONSOLE_DRAM_BASE + 0x000F0200)
+#define D850_CONSOLE_SLOTS_PA  (D850_CONSOLE_DRAM_BASE + 0x000F0300)
+#define D850_CONSOLE_LIT1_PA   (D850_CONSOLE_DRAM_BASE + 0x00001F28)
+#define D850_CONSOLE_LIT2_PA   (D850_CONSOLE_DRAM_BASE + 0x00028704)
+#define D850_CONSOLE_LIT3_PA   (D850_CONSOLE_DRAM_BASE + 0x0002873C)
 
 /* Assembled with arm-none-eabi-as (see docs/console.md). */
 static const uint8_t d850_console_stub[] = {
@@ -521,6 +533,46 @@ static void d850_console_reg_write(void *opaque, hwaddr addr, uint64_t value,
 static const MemoryRegionOps d850_console_reg_ops = {
     .read = d850_console_reg_read,
     .write = d850_console_reg_write,
+    .endianness = DEVICE_LITTLE_ENDIAN,
+    .valid.min_access_size = 1,
+    .valid.max_access_size = 4,
+    .impl.min_access_size = 1,
+    .impl.max_access_size = 4,
+};
+
+/* The guest copies the 0x40000000 window into DRAM after machine init, so a
+ * plain write to PA 0x80001F28 is overwritten.  These 4-byte overlays make the
+ * console literals read as our slot pointers regardless of that copy. */
+static uint64_t d850_console_lit1_read(void *opaque, hwaddr addr,
+                                       unsigned size)
+{
+    return D850_CONSOLE_SLOTS;
+}
+
+static void d850_console_lit_write(void *opaque, hwaddr addr,
+                                   uint64_t value, unsigned size)
+{
+}
+
+static const MemoryRegionOps d850_console_lit1_ops = {
+    .read = d850_console_lit1_read,
+    .write = d850_console_lit_write,
+    .endianness = DEVICE_LITTLE_ENDIAN,
+    .valid.min_access_size = 1,
+    .valid.max_access_size = 4,
+    .impl.min_access_size = 1,
+    .impl.max_access_size = 4,
+};
+
+static uint64_t d850_console_lit2_read(void *opaque, hwaddr addr,
+                                       unsigned size)
+{
+    return D850_CONSOLE_SLOTS + 4;
+}
+
+static const MemoryRegionOps d850_console_lit2_ops = {
+    .read = d850_console_lit2_read,
+    .write = d850_console_lit_write,
     .endianness = DEVICE_LITTLE_ENDIAN,
     .valid.min_access_size = 1,
     .valid.max_access_size = 4,
@@ -2228,6 +2280,13 @@ static void nikon_d850_init(MachineState *machine)
             }
         }
 
+        /* The real reset executes VA 0x40000000 from this DRAM alias; the
+         * console setup below must be able to write it. */
+        memory_region_init_ram(&s->dram8000, NULL, "nikon-d850.dram8000",
+                               0x10000000, &error_fatal);
+        memory_region_add_subregion_overlap(sysmem, 0x80000000,
+                                            &s->dram8000, 0);
+
         if (s->watch) {
             s->bootrom_ram = memory_region_get_ram_ptr(&s->bootrom);
             memory_region_init_io(&s->watch_mr, OBJECT(s), &d850_watch_ops, s,
@@ -2258,34 +2317,64 @@ static void nikon_d850_init(MachineState *machine)
         if (s->console) {
             uint32_t *obj;
             uint32_t *slot;
-            uint8_t *base;
+            uint8_t *dram;
 
             s->bootrom_ram = memory_region_get_ram_ptr(&s->bootrom);
-            base = s->bootrom_ram;
-            memcpy(base + (D850_CONSOLE_STUB - D850_BOOTROM_BASE),
+            dram = memory_region_get_ram_ptr(&s->dram8000);
+            if (!dram) {
+                error_report("nikon-d850: console=on needs the 0x80000000 "
+                             "DRAM alias");
+                exit(1);
+            }
+
+            /* The real reset executes VA 0x40000000 from PA 0x80000000;
+             * put the stub/object/slots in that alias, not in bootrom RAM. */
+            memcpy(dram + (D850_CONSOLE_STUB_PA - D850_CONSOLE_DRAM_BASE),
                    d850_console_stub, sizeof(d850_console_stub));
-            obj = (uint32_t *)(base + (D850_CONSOLE_OBJ - D850_BOOTROM_BASE));
+            obj = (uint32_t *)(dram +
+                               (D850_CONSOLE_OBJ_PA - D850_CONSOLE_DRAM_BASE));
             obj[0] = 0x100;             /* object id                     */
             obj[1] = 1;                 /* device handle                 */
             obj[2] = 0;
             obj[3] = 0;
-            slot = (uint32_t *)(base +
-                                (D850_CONSOLE_SLOTS - D850_BOOTROM_BASE));
+            slot = (uint32_t *)(dram +
+                                (D850_CONSOLE_SLOTS_PA -
+                                 D850_CONSOLE_DRAM_BASE));
             slot[0] = D850_CONSOLE_OBJ;
             slot[1] = D850_CONSOLE_STUB;
-            /* Repoint the two literals at our slot; the window is plain RAM,
-             * so this survives (d850_load_bootrom no longer uses a rom blob). */
-            stl_le_p(base + (0x40001F28 - D850_BOOTROM_BASE),
+
+            /* Repoint the literals in the DRAM alias (their VAs are
+             * 0x40001F28 and 0x40028704/0x4002873C). */
+            stl_le_p(dram + (D850_CONSOLE_LIT1_PA -
+                             D850_CONSOLE_DRAM_BASE),
                      D850_CONSOLE_SLOTS);
-            stl_le_p(base + (0x40028704 - D850_BOOTROM_BASE),
+            stl_le_p(dram + (D850_CONSOLE_LIT2_PA -
+                             D850_CONSOLE_DRAM_BASE),
                      D850_CONSOLE_SLOTS + 4);
-            stl_le_p(base + (0x4002873C - D850_BOOTROM_BASE),
+            stl_le_p(dram + (D850_CONSOLE_LIT3_PA -
+                             D850_CONSOLE_DRAM_BASE),
                      D850_CONSOLE_SLOTS + 4);
+
             memory_region_init_io(&s->console_regs, OBJECT(s),
                                   &d850_console_reg_ops, s,
                                   "nikon-d850.console-regs", 0x20);
-            memory_region_add_subregion_overlap(sysmem, D850_CONSOLE_TX,
+            memory_region_add_subregion_overlap(sysmem, D850_CONSOLE_TX_PA,
                                                 &s->console_regs, 1);
+            memory_region_init_io(&s->console_lit1, OBJECT(s),
+                                  &d850_console_lit1_ops, s,
+                                  "nikon-d850.console-lit1", 4);
+            memory_region_add_subregion_overlap(sysmem, 0x80001F28,
+                                                &s->console_lit1, 3);
+            memory_region_init_io(&s->console_lit2, OBJECT(s),
+                                  &d850_console_lit2_ops, s,
+                                  "nikon-d850.console-lit2", 4);
+            memory_region_add_subregion_overlap(sysmem, 0x80028704,
+                                                &s->console_lit2, 3);
+            memory_region_init_io(&s->console_lit3, OBJECT(s),
+                                  &d850_console_lit2_ops, s,
+                                  "nikon-d850.console-lit3", 4);
+            memory_region_add_subregion_overlap(sysmem, 0x8002873C,
+                                                &s->console_lit3, 3);
             s->console_rx = g_byte_array_new();
             if (s->console_input) {
                 gchar *data = NULL;
@@ -2305,8 +2394,9 @@ static void nikon_d850_init(MachineState *machine)
                 g_free(data);
             }
             info_report("nikon-d850: console object 0x%08x, stub 0x%08x, "
-                        "%u input bytes", D850_CONSOLE_OBJ, D850_CONSOLE_STUB,
-                        s->console_rx->len);
+                        "DRAM alias 0x%08x, %u input bytes",
+                        D850_CONSOLE_OBJ, D850_CONSOLE_STUB,
+                        D850_CONSOLE_DRAM_BASE, s->console_rx->len);
         }
 
         if (s->bootrom_tables && (s->bootrom_tables_base & 0xfff)) {
@@ -2336,10 +2426,6 @@ static void nikon_d850_init(MachineState *machine)
                               D850_BOOT_STATUS_SIZE);
         memory_region_add_subregion(sysmem, D850_BOOT_STATUS_BASE,
                                     &s->bootstatus);
-        memory_region_init_ram(&s->dram8000, NULL, "nikon-d850.dram8000",
-                               0x10000000, &error_fatal);
-        memory_region_add_subregion_overlap(sysmem, 0x80000000,
-                                            &s->dram8000, 0);
         memory_region_init_io(&s->bootarg_hi, OBJECT(s), &d850_bootarg_ops,
                               s, "nikon-d850.bootarg-hi", 0x458);
         memory_region_add_subregion_overlap(sysmem, 0x800E8000,
