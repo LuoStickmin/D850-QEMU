@@ -119,6 +119,10 @@ typedef struct NikonD850MachineState {
     unsigned watch_events;      /* rate-limit counter for d850-watch lines     */
     uint8_t *bootrom_ram;       /* host pointer into the bootrom RAM           */
     MemoryRegion watch_mr;      /* write-watch overlay for that page           */
+    bool readwatch;             /* log reads of the console object literal     */
+    unsigned readwatch_events;  /* rate-limit counter for d850-readwatch lines */
+    MemoryRegion readwatch_lo;  /* 4-byte read-watch at 0x40001F28             */
+    MemoryRegion readwatch_hi;  /* 4-byte read-watch at 0x80001F28             */
     bool console;               /* fabricate console object + I/O stub         */
     char *console_input;        /* file with bytes to feed to the console      */
     MemoryRegion console_page;  /* 0x4007C000 shadow holding the two pointers  */
@@ -335,6 +339,85 @@ static const MemoryRegionOps d850_watch_ops = {
     .valid.max_access_size = 8,
     .impl.min_access_size = 1,
     .impl.max_access_size = 8,
+};
+
+/* 4-byte read watch at the console-object literal.  This answers whether the
+ * guest reads PA 0x40001F28 (bootrom RAM) or PA 0x80001F28 (DRAM alias). */
+#define D850_READWATCH_VA 0x40001F28u
+#define D850_READWATCH_OFF (D850_READWATCH_VA - D850_BOOTROM_BASE)
+
+static void d850_readwatch_log(NikonD850MachineState *s, const char *which,
+                               uint64_t va, uint64_t value)
+{
+    uint64_t pc = d850_guest_pc();
+
+    if (pc != 0 && s->readwatch_events < 8192) {
+        qemu_log_mask(LOG_GUEST_ERROR,
+                      "d850-readwatch: pc=0x%08" PRIx64 " %s"
+                      " addr=0x%08" PRIx64 " value=0x%08" PRIx64 "\n",
+                      pc, which, va, value);
+    }
+    s->readwatch_events++;
+}
+
+static uint64_t d850_readwatch_lo_read(void *opaque, hwaddr addr,
+                                       unsigned size)
+{
+    NikonD850MachineState *s = opaque;
+    uint64_t value = 0;
+
+    memcpy(&value, s->bootrom_ram + D850_READWATCH_OFF + addr, size);
+    d850_readwatch_log(s, "lo", D850_READWATCH_VA + addr, value);
+    return value;
+}
+
+static void d850_readwatch_lo_write(void *opaque, hwaddr addr,
+                                    uint64_t value, unsigned size)
+{
+    NikonD850MachineState *s = opaque;
+
+    memcpy(s->bootrom_ram + D850_READWATCH_OFF + addr, &value, size);
+}
+
+static const MemoryRegionOps d850_readwatch_lo_ops = {
+    .read = d850_readwatch_lo_read,
+    .write = d850_readwatch_lo_write,
+    .endianness = DEVICE_LITTLE_ENDIAN,
+    .valid.min_access_size = 1,
+    .valid.max_access_size = 4,
+    .impl.min_access_size = 1,
+    .impl.max_access_size = 4,
+};
+
+static uint64_t d850_readwatch_hi_read(void *opaque, hwaddr addr,
+                                       unsigned size)
+{
+    NikonD850MachineState *s = opaque;
+    uint8_t *ram = memory_region_get_ram_ptr(&s->dram8000);
+    uint64_t value = 0;
+
+    memcpy(&value, ram + 0x1F28 + addr, size);
+    d850_readwatch_log(s, "hi", 0x80001F28u + addr, value);
+    return value;
+}
+
+static void d850_readwatch_hi_write(void *opaque, hwaddr addr,
+                                    uint64_t value, unsigned size)
+{
+    NikonD850MachineState *s = opaque;
+    uint8_t *ram = memory_region_get_ram_ptr(&s->dram8000);
+
+    memcpy(ram + 0x1F28 + addr, &value, size);
+}
+
+static const MemoryRegionOps d850_readwatch_hi_ops = {
+    .read = d850_readwatch_hi_read,
+    .write = d850_readwatch_hi_write,
+    .endianness = DEVICE_LITTLE_ENDIAN,
+    .valid.min_access_size = 1,
+    .valid.max_access_size = 4,
+    .impl.min_access_size = 1,
+    .impl.max_access_size = 4,
 };
 
 /*
@@ -1368,6 +1451,20 @@ static void nikon_d850_set_watch(Object *obj, bool value, Error **errp)
     s->watch = value;
 }
 
+static bool nikon_d850_get_readwatch(Object *obj, Error **errp)
+{
+    NikonD850MachineState *s = NIKON_D850_MACHINE(obj);
+
+    return s->readwatch;
+}
+
+static void nikon_d850_set_readwatch(Object *obj, bool value, Error **errp)
+{
+    NikonD850MachineState *s = NIKON_D850_MACHINE(obj);
+
+    s->readwatch = value;
+}
+
 static bool nikon_d850_get_console(Object *obj, Error **errp)
 {
     NikonD850MachineState *s = NIKON_D850_MACHINE(obj);
@@ -2143,6 +2240,21 @@ static void nikon_d850_init(MachineState *machine)
                         D850_WATCH_BASE + D850_WATCH_SIZE);
         }
 
+        if (s->readwatch) {
+            s->bootrom_ram = memory_region_get_ram_ptr(&s->bootrom);
+            memory_region_init_io(&s->readwatch_lo, OBJECT(s),
+                                  &d850_readwatch_lo_ops, s,
+                                  "nikon-d850.readwatch-lo", 4);
+            memory_region_add_subregion_overlap(sysmem, D850_READWATCH_VA,
+                                                &s->readwatch_lo, 2);
+            memory_region_init_io(&s->readwatch_hi, OBJECT(s),
+                                  &d850_readwatch_hi_ops, s,
+                                  "nikon-d850.readwatch-hi", 4);
+            memory_region_add_subregion_overlap(sysmem, 0x80001F28,
+                                                &s->readwatch_hi, 2);
+            info_report("nikon-d850: read-watch 0x40001f28 and 0x80001f28");
+        }
+
         if (s->console) {
             uint32_t *obj;
             uint32_t *slot;
@@ -2774,6 +2886,12 @@ static void nikon_d850_class_init(ObjectClass *oc, const void *data)
         "Log guest writes in the bootrom control page 0x4007C000..0x4007CFFF "
         "(shell table 0x4007C3B8, console object 0x4007C3D0, service slot "
         "0x4007C5D0) with the writing PC");
+    object_class_property_add_bool(oc, "readwatch",
+                                   nikon_d850_get_readwatch,
+                                   nikon_d850_set_readwatch);
+    object_class_property_set_description(oc, "readwatch",
+        "Log reads of the console-object literal at 0x40001F28 and its "
+        "0x80001F28 DRAM alias, with the reading PC");
     object_class_property_add_bool(oc, "console",
                                    nikon_d850_get_console,
                                    nikon_d850_set_console);

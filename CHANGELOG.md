@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.3.7 — 2026-11-29
+
+Read-watch confirms the real reset executes the DRAM alias.
+
+- Added `-M nikon-d850,readwatch=on`: 4-byte read probes at PA
+  `0x40001F28` and `0x80001F28`, logging PC/address/value.
+- Forced one `putc` via a test-only bootrom patch at `0x400022F8`
+  (`ldr.w pc,[pc,#0]; .word 0x40001EDC`).
+- 2905 reads, **all** hit `0x80001F28`, none hit `0x40001F28`; value
+  `0x4007C3D0`, PC `0x40001EDE`/`0x40001EB6`.
+- Conclusion: VA `0x40000000` is backed by PA `0x80000000`; console objects,
+  shell table and service slot must be placed in DRAM (`0x800Fxxxx` /
+  `0x8007Cxxx`), not at `0x400Fxxxx`.
+- Evidence: [evidence/readwatch-alias.md](evidence/readwatch-alias.md).
+
 ## 0.3.6 — 2026-11-29
 
 Console attempt: `console=on` scaffolding, and why it does not work yet.

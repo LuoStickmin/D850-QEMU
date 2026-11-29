@@ -9,6 +9,7 @@
 | 文件 | 内容 | 关键结果 |
 |---|---|---|
 | [console-attempt.md](console-attempt.md) / [.en](console-attempt.en.md) | **console 打通尝试（2026-11-29，未完成）** | 对象/桩/寄存器已装好并自检通过，但客机不读改过的字面量、桩不执行；怀疑客机跑 DRAM 副本（VA→PA ≠ 恒等） |
+| [readwatch-alias.md](readwatch-alias.md) | **读探针判定 DRAM 别名（2026-11-29）** | 强制一次 putc 后 2905 次读全部命中 `0x80001F28`，0 次 `0x40001F28`；证实 VA `0x40000000` → PA `0x80000000` |
 | [d850-watch.md](d850-watch.md) / [.en](d850-watch.en.md) | **控制块写探针（2026-11-29）** | real reset 30 s 内 `0x4007C000..0x4007CFFF` **零写**：命令表、console 对象、服务槽都是静态数据；注册代码在 `0x400009A4` 但没执行（**零写结论受 VA→PA 问题影响，见 console-attempt**） |
 | [bootrom-base.md](bootrom-base.md) / [.en](bootrom-base.en.md) | **基址更正（2026-11-28）** | payload 基址是 `0x10020000`；本文其余页里的 `0x1035xxxx` 代码地址 +`0x20000`；字面量常量不变 |
 | [m2-rerun.md](m2-rerun.md) / [.en](m2-rerun.en.md) | **2026-11-28 实跑复跑**（本机构建 QEMU 11.1.0） | 正确基址下 assisted init 0 异常并跑到 `0x10235618`（cp1 undef 消失）；real reset 进 boot monitor `0x40002302` |
