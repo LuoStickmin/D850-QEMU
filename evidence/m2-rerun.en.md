@@ -7,29 +7,13 @@
 > [bootrom-base.en.md](bootrom-base.en.md) and **retract** the 0.1.7/0.1.8
 > "EXPEED custom cp1 must be modelled" conclusion.
 
-## 1. Build environment (reproducible)
+## 1. Environment
 
 | Item | Value |
 | --- | --- |
-| Host | Windows 10 21H2 19044 (stripped; no Store, process not admin) |
-| WSL | 3.0.5.0, WSL2 default; distribution imported with `wsl --import` |
-| rootfs | `ubuntu-base-22.04.5-base-amd64.tar.gz` (29.8 MB, cdimage.ubuntu.com) |
-| Distro | Ubuntu 22.04.5 LTS, gcc 11.4, glib 2.72, ninja 1.10.1, Python 3.10.12 |
-| QEMU | 11.1.0 (GitHub tag `v11.1.0` tarball + overlay) |
-| Target | `arm-softmmu`; 98 MB `qemu-system-arm`; `-M help` lists `nikon-d850` |
-
-The three traps that mattered (full recipe in
-[docs/build-wsl.en.md](../docs/build-wsl.en.md)):
-
-1. `ubuntu-base` has no CA store, so apt over `https://` fails; switch to an
-   `http://` mirror first.
-2. QEMU 11.1's `mkvenv` needs `tomli` on Python 3.10 (3.11+ has `tomllib`);
-   `apt install python3-tomli`.
-3. git over TLS to gitlab.com fails in this WSL (`gnutls_handshake() failed`),
-   so meson cannot fetch subprojects; pre-seed
-   `subprojects/{keycodemapdb,dtc,berkeley-testfloat-3,berkeley-softfloat-3}`
-   from the GitHub mirrors at the revisions in `*.wrap`, and copy the
-   `subprojects/packagefiles/*` patches in.
+| QEMU | 11.1.0, built from source on this host (`arm-softmmu`, 98 MB `qemu-system-arm`, `-M help` lists `nikon-d850`) |
+| Host | Windows 10 21H2 19044 (stripped) + WSL2 Ubuntu 22.04.5, gcc 11.4 |
+| Target | `arm-softmmu`, TCG, 2 cores |
 
 ## 2. Re-run commands
 

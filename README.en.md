@@ -33,7 +33,7 @@ host-assisted and labelled as such.
 
 | Item | Status |
 | --- | --- |
-| `nikon-d850` machine | built from source on this host (WSL2, no admin/Store — [docs/build.md](docs/build.md) §7); runs on QEMU 11.1.0 |
+| `nikon-d850` machine | done; builds and runs on QEMU 11.1.0 |
 | Image load | `b1330_131.bin` (25,671,414 B); payload base is **`0x10020000`** (Fenestra base, file 0 = VA `0x10020000`) — see [evidence/bootrom-base.md](evidence/bootrom-base.md) |
 | Reset word `0x1037CBA8` | real reset handler (file `0x35CBA8`: `ldr pc` → `msr cpsr` → cache off); real reset passes the MIDR gate, enters `0x40028FF8` stage-2 and boot ROM |
 | M1: MMU/bootarg | secure `TTBR0=0x10389000` (a literal, not a shifted label); virtual `0x400E8450` → physical `0x800E8450`; bootarg alias added |
@@ -64,9 +64,7 @@ Details: [docs/status.md](docs/status.md), [docs/bootrom.md](docs/bootrom.md),
 
 ## Quick start
 
-Build (QEMU 11.1.0 tree, Linux/WSL). A stripped Windows 10 without admin rights
-or the Microsoft Store also has a measured path:
-[docs/build-wsl.en.md](docs/build-wsl.en.md) ([中文](docs/build-wsl.md)).
+Build (QEMU 11.1.0 tree, Linux/WSL):
 
 ```sh
 cd /path/to/qemu-11.1.0

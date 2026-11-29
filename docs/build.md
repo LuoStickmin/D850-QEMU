@@ -116,26 +116,7 @@ qemu-system-arm \
 加 `--init` 等价于 `entry=0x1037ce30`；`--cpu-extra midr=0x410FC0F4` 用于
 真实 reset 过 MIDR gate。
 
-## 7. 无管理员 / 无 Store 的 WSL2 构建
-
-精简版 Windows 10 也能建：用 `wsl --import` 导入 Ubuntu base rootfs，不经过
-Microsoft Store，也不需要当前进程有管理员权限。完整配方（含 apt 的 http 源、
-`python3-tomli`、预填 `subprojects/` 三个坑）见
-[build-wsl.md](build-wsl.md) / [English](build-wsl.en.md)。
-
-要点：
-
-```sh
-./configure --target-list=arm-softmmu \
-  --disable-docs --disable-tools --disable-guest-agent \
-  --disable-slirp --disable-capstone --disable-werror \
-  --disable-gtk --disable-sdl --disable-vnc
-ninja -C build qemu-system-arm
-```
-
-2 核约 1h45m（2131 个目标），产物 98 MB，`-M help` 里能看到 `nikon-d850`。
-
-## 8. 测试
+## 7. 测试
 
 ```sh
 python3 tests/run_tests.py
@@ -144,7 +125,7 @@ python3 tests/run_tests.py
 12 个主机侧用例：`prepare_source` 幂等/版本适配、`run.py` 的机器参数、
 异常/MMIO/halt 解析、Markdown 链接完整性。测试不需要 QEMU 构建。
 
-## 9. 常见问题
+## 8. 常见问题
 
 **`-M help` 里没有 `nikon-d850`**：机器是编译期注册的，stock QEMU 不能运行时加载。
 必须用本仓库的 overlay 重新编译 `qemu-system-arm`。
@@ -159,7 +140,7 @@ python3 tests/run_tests.py
 **编译警告 `CharFrontend`/`CharBackend`**：10.x 源码树请用
 `prepare_source.py` 自动改写，不要手工交换。
 
-## 10. 贡献、法律与安全
+## 9. 贡献、法律与安全
 
 - 贡献规则、DCO 与禁止提交的内容：[CONTRIBUTING.md](../CONTRIBUTING.md) /
   [CONTRIBUTING.en.md](../CONTRIBUTING.en.md)

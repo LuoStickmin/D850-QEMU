@@ -133,5 +133,4 @@ boot ROM veneer `0x400179A8`（`ldr pc,[pc,#-4]`，字面量 `0x10235619`）。
 - 段3 装进 boot ROM 后 `0x4007C3B8 = Help/H/0x40001FD3`，`[0x4007C5D0]`
   仍是 0（运行时槽）。
 
-详见 [m2-rerun.md](m2-rerun.md)（构建方式见
-[../docs/build-wsl.md](../docs/build-wsl.md)）。
+详见 [m2-rerun.md](m2-rerun.md)。

@@ -5,38 +5,13 @@
 > real reset 与 assisted init。结果支持 [bootrom-base.md](bootrom-base.md) 的
 > 基址更正，并**撤回** 0.1.7/0.1.8 的 "EXPEED 自定义 cp1 必须建模" 结论。
 
-## 1. 构建环境（可复现）
+## 1. 运行环境
 
 | 项 | 值 |
 | --- | --- |
-| 宿主 | Windows 10 21H2 19044（精简版，无 Store、当前进程非管理员） |
-| WSL | WSL 3.0.5.0，WSL2 默认版本；distro 用 `wsl --import` 导入 |
-| rootfs | `ubuntu-base-22.04.5-base-amd64.tar.gz`（29.8 MB，cdimage.ubuntu.com） |
-| 发行版 | Ubuntu 22.04.5 LTS，gcc 11.4，glib 2.72，ninja 1.10.1，Python 3.10.12 |
-| QEMU | 11.1.0（GitHub tag `v11.1.0` tarball + overlay） |
-| 目标 | `arm-softmmu`，`qemu-system-arm` 98 MB，`-M help` 有 `nikon-d850` |
-
-构建要点（都是这次踩到的坑）：
-
-1. `ubuntu-base` 没有 `ca-certificates`，apt 走 `https://` 会
-   `Certificate verification failed`；先把 `/etc/apt/sources.list` 换成
-   `http://mirrors.aliyun.com/ubuntu/`。
-2. QEMU 11.1 的 `mkvenv` 在 Python 3.10 下需要 `tomli`（3.11+ 有 `tomllib`）：
-   `apt install python3-tomli`，或把 `tomli` wheel 放进 `python/wheels/`。
-3. 本 WSL 里 gitlab.com 的 TLS 会断（`gnutls_handshake() failed`），
-   meson 拉 `keycodemapdb` 失败。改为预先用 GitHub 镜像填好
-   `subprojects/{keycodemapdb,dtc,berkeley-testfloat-3,berkeley-softfloat-3}`
-   （commit 按 `subprojects/*.wrap` 的 `revision`），并把
-   `subprojects/packagefiles/*` 补进去。
-4. configure：
-   ```sh
-   ./configure --target-list=arm-softmmu \
-     --disable-docs --disable-tools --disable-guest-agent \
-     --disable-slirp --disable-capstone --disable-werror \
-     --disable-gtk --disable-sdl --disable-vnc
-   ninja -C build qemu-system-arm
-   ```
-   2 核 TCG 构建约 1h45m（2131 个目标）。
+| QEMU | 11.1.0，本机从源码构建（`arm-softmmu`，`qemu-system-arm` 98 MB，`-M help` 有 `nikon-d850`） |
+| 宿主 | Windows 10 21H2 19044（精简版）+ WSL2 Ubuntu 22.04.5，gcc 11.4 |
+| 目标 | `arm-softmmu`，TCG，2 核 |
 
 ## 2. 复跑命令
 

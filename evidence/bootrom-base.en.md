@@ -144,5 +144,4 @@ The same log shows the MIDR gate (`0x1037CC0C`) is passed with
 - with segment 3 in the boot ROM, `0x4007C3B8 = Help/H/0x40001FD3` and
   `[0x4007C5D0]` is still 0 (runtime slot).
 
-Details in [m2-rerun.en.md](m2-rerun.en.md); build recipe in
-[../docs/build-wsl.en.md](../docs/build-wsl.en.md).
+Details in [m2-rerun.en.md](m2-rerun.en.md).

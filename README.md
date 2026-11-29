@@ -31,7 +31,7 @@ Nikon D850（EXPEED 5 / E5）固件研究用的 QEMU 验证原型：一个 `niko
 
 | 项目 | 状态 |
 | --- | --- |
-| 机器 `nikon-d850` | ✅ 本机 WSL2 从源码构建通过（无管理员/无 Store，见 [docs/build.md](docs/build.md) §7）；QEMU 11.1.0 实跑 |
+| 机器 `nikon-d850` | ✅ 已写并在 QEMU 11.1.0 上编译、实跑 |
 | 镜像装入 | ✅ `b1330_131.bin`（25,671,414 B）；payload 基址 **`0x10020000`**（Fenestra 基址，file 0 = VA `0x10020000`），见 [evidence/bootrom-base.md](evidence/bootrom-base.md) |
 | reset 字 `0x1037CBA8` | ✅ 真 reset handler：file `0x35CBA8` = `ldr pc` → `msr cpsr` → 关 cache；真实 reset 已越过 MIDR gate 进入 `0x40028FF8` stage-2 和 boot ROM |
 | M1：MMU/bootarg | ✅ 安全 `TTBR0=0x10389000`（**字面量本身，不随基址变**）；虚拟 `0x400E8450` → 物理 `0x800E8450`，已加 bootarg 别名 |
@@ -64,9 +64,7 @@ M1/M2 见 [evidence/m1-mmu.md](evidence/m1-mmu.md)、[evidence/m2-tkernel.md](ev
 
 ### 构建
 
-需要 QEMU 11.1.0 源码树和 C 工具链（Linux / WSL）。没有管理员权限、不能用
-Microsoft Store 的精简版 Windows 10 也有实测过的路径：
-[docs/build-wsl.md](docs/build-wsl.md)（[English](docs/build-wsl.en.md)）。
+需要 QEMU 11.1.0 源码树和 C 工具链（Linux / WSL）：
 
 ```sh
 cd /path/to/qemu-11.1.0
