@@ -133,6 +133,27 @@ TM>
 - 非致命 data abort 消失；
 - 现在暴露的是 T-Kernel `init_kernel` 失败。
 
+## 尝试：通用 service stub（失败，已回退）
+
+`0x40028868` 从 `[0x4007C5D0]` 取服务函数。尝试在 PA `0x8007C5D0`
+放 4-byte overlay，指向一个 `mov r0,#0; bx lr` 的 stub：
+
+```text
+[0x8007C5D0] -> 0x400F0400
+0x400F0400: mov r0,#0 ; bx lr
+```
+
+结果：`!ERROR! init_kernel` 消失，但立刻变成另一个 data abort：
+
+```text
+R0 = 0x00000008
+R1 = 0xBB731E58
+R4 = 0x000EFC5C
+```
+
+说明 `init_kernel` 依赖的服务不是“返回 0”这么简单，必须实现真实语义；
+该 stub 已回退，未入库。
+
 ## 复现
 
 ```sh

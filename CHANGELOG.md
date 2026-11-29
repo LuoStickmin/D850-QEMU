@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.1 — 2026-11-30
+
+Negative result: a generic service stub does not satisfy `init_kernel`.
+
+- Mapped `[0x8007C5D0]` to a `mov r0,#0; bx lr` stub; the `!ERROR!
+  init_kernel` text disappeared but a new data abort appeared
+  (`R1=0xBB731E58`, `R4=0x000EFC5C`).
+- The `0x4007C5D0` service needs real semantics, not a return-zero stub.
+- Stub reverted; evidence updated in [evidence/console-dram.md](evidence/console-dram.md).
+
 ## 0.4.0 — 2026-11-29
 
 Remove the non-fatal data abort; expose the real `init_kernel` failure.
