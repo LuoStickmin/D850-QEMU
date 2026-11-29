@@ -48,7 +48,8 @@ exceptions: undef=0 svc=0 prefetch_abort=0 data_abort=0 irq=0 fiq=0
   `0x215618`, a Thumb function entry (`mov.w r2,#0; push {lr}`).
 - afterwards it loops at `0x40002644/0x4000264a`, writing zero bytes to
   `0xC0112088...` (clearing RAM/a work area, not console output), and does not
-  leave that loop within 5 s.
+  leave that loop within 5 s; a 10 s re-run on 2026-11-29 continues to the boot
+  monitor at `0x40002302` (same single `DFAR=0xC` data abort, 0 undef).
 
 **Conclusion: the 0.1.7/0.1.8 "the EXPEED custom cp1 must be modelled" claim
 is withdrawn** — that undef was an artifact of `payload-base=0x10000000`.
@@ -56,7 +57,7 @@ is withdrawn** — that undef was an artifact of `payload-base=0x10000000`.
 ## 4. Result B: real reset at `0x1037CBA8` (30 s)
 
 ```text
-status=timeout  entry=0x1037CBA8  exit=0  uart=0B  mmio_events=7
+status=timeout  entry=0x1037CBA8  exit=0  uart=0B  mmio_events=16 (7 unique)
 exceptions: data_abort=1, all others 0
 ```
 
@@ -72,6 +73,18 @@ exceptions: data_abort=1, all others 0
 
 In other words: **real reset → stage-2 → boot ROM → boot-monitor command loop**
 works with the correct base.
+
+### 4.1 Re-verification (2026-11-29)
+
+Same command, same `qemu-system-arm`, run again:
+
+| Run | Time | Exceptions | MMIO | Key PCs |
+| --- | --- | --- | --- | --- |
+| A `--init 0x1037CE30` | 10 s | undef=0, data_abort=1 (`DFAR=0xC`) | 527 | `0x40028FF8`, `0x10235618`, `0x400034B8`, `0x4000094C`, ending at `0x40002302` |
+| B real reset | 30 s | undef=0, data_abort=1 (`DFAR=0xC`) | 16 (7 unique) | `0x40028FF8` → `0x40002302` |
+
+Both runs reproduce the same conclusion: **no undef, and the real reset reaches
+the boot monitor**.
 
 ## 5. Result C: shell table and service slot
 

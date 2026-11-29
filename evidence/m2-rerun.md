@@ -44,7 +44,8 @@ exceptions: undef=0 svc=0 prefetch_abort=0 data_abort=0 irq=0 fiq=0
   是 `44 fc 00 21`（cp1）并产生 4167 次递归 undef；正确基址下是 file
   `0x215618` 的 Thumb 函数入口（`mov.w r2,#0; push {lr}`）。
 - 之后在 `0x40002644/0x4000264a` 循环按字节写 `0xC0112088…`（值全 0，
-  是清 RAM/工作区，不是 console 输出），5 s 内未走出该循环。
+  是清 RAM/工作区，不是 console 输出），5 s 内未走出该循环；
+  2026-11-29 用 10 s 复跑时它继续走到 boot monitor `0x40002302`（同样 1 次 `DFAR=0xC` data abort，0 undef）。
 
 **结论：`CHANGELOG` 0.1.7/0.1.8 的 "EXPEED 自定义 cp1 需要建模" 撤回**——
 那次 undef 是 `payload-base=0x10000000` 的偏移产物。
@@ -52,7 +53,7 @@ exceptions: undef=0 svc=0 prefetch_abort=0 data_abort=0 irq=0 fiq=0
 ## 4. 结果 B：real reset `0x1037CBA8`（30 s）
 
 ```text
-status=timeout  entry=0x1037CBA8  exit=0  uart=0B  mmio_events=7
+status=timeout  entry=0x1037CBA8  exit=0  uart=0B  mmio_events=16 (7 个唯一地址)
 exceptions: data_abort=1, 其余 0
 ```
 
@@ -66,6 +67,17 @@ exceptions: data_abort=1, 其余 0
 
 也就是说：**真实 reset → stage-2 → boot ROM → boot monitor 命令循环**这条链，
 在正确基址下是通的。
+
+### 4.1 复现检查（2026-11-29）
+
+同一条命令、同一个 `qemu-system-arm` 再跑一遍：
+
+| 运行 | 时长 | 异常 | MMIO | 关键 PC |
+| --- | --- | --- | --- | --- |
+| A `--init 0x1037CE30` | 10 s | undef=0，data_abort=1（`DFAR=0xC`） | 527 | `0x40028FF8`、`0x10235618`、`0x400034B8`、`0x4000094C`，最后 `0x40002302` |
+| B real reset | 30 s | undef=0，data_abort=1（`DFAR=0xC`） | 16（7 唯一） | `0x40028FF8` → `0x40002302` |
+
+两次都复现了同一结论：**没有 undef，真实 reset 能进 boot monitor**。
 
 ## 5. 结果 C：命令表 / 服务槽
 
