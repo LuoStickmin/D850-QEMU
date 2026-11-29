@@ -1,4 +1,4 @@
-# DRAM console 打通（2026-11-29）
+﻿# DRAM console 打通（2026-11-29）
 
 ## 结论
 
@@ -154,6 +154,10 @@ R4 = 0x000EFC5C
 说明 `init_kernel` 依赖的服务不是“返回 0”这么简单，必须实现真实语义；
 该 stub 已回退，未入库。
 
+第二次尝试把 `r0` 起 `0x24` 字节全部清零再返回 0；结果 guest 直接停住
+（`exit=0`，UART 只有初始 1 字节），连 shell 都没起来。
+因此该服务不是“清结构体”能替代的，需要按 opcode 实现真实设备语义。
+
 ## 复现
 
 ```sh
@@ -162,3 +166,4 @@ flash-size=0x2000000,bootrom=runs/bootrom_seg3.bin,
 console=on,console-input=runs/console2/in.txt
 -serial file:runs/console2/uart.log
 ```
+
