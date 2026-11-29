@@ -126,8 +126,12 @@ boot ROM veneer `0x400179A8`（`ldr pc,[pc,#-4]`，字面量 `0x10235619`）。
 同一日志证明 MIDR gate（`0x1037CC0C`）可用 `midr=0x410FC0F4` 过掉，
 并可走到 `0x40028868` 的服务调用点。
 
-## 5. 需要重跑才能定的
+## 5. 复跑结果（2026-11-28）
 
-- `0x10235618` 在正确基址下是否还 undef（静态看是 Thumb 函数入口，应该不会）；
-- `--init` / assisted 路径在 `0x1037CE30` 下的完整 trace；
-- 段3 装进 boot ROM 后 `0x4007C3B8`（Help 表）与 `0x4007C5D0`（服务槽）的行为。
+- `0x10235618` 在正确基址下**不再 undef**（assisted init，全程 0 异常）；
+- `--init` 在 `0x1037CE30` 下跑到 `0x40028FF8`；
+- 段3 装进 boot ROM 后 `0x4007C3B8 = Help/H/0x40001FD3`，`[0x4007C5D0]`
+  仍是 0（运行时槽）。
+
+详见 [m2-rerun.md](m2-rerun.md)（构建方式见
+[../docs/build-wsl.md](../docs/build-wsl.md)）。

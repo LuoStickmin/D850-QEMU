@@ -1,11 +1,15 @@
-# 证据索引（2026-11-16）
+# 证据索引（2026-11-29）
 
 所有会话均由 `tools/run.py` 生成；固件为本地提供的 `b1330_131.bin`
 （D850 C:1.31，SHA-256 `97E1DA12…204003`），仓库不附带固件。
 
+英文页：`*.en.md` 是同一页的英文版（[English index](README.en.md)）。
+本次新增/更正的页在表格最前面。
+
 | 文件 | 内容 | 关键结果 |
 |---|---|---|
-| [bootrom-base.md](bootrom-base.md) | **基址更正（2026-11-28）** | payload 基址是 `0x10020000`；本文其余页里的 `0x1035xxxx` 代码地址 +`0x20000`；字面量常量不变 |
+| [bootrom-base.md](bootrom-base.md) / [.en](bootrom-base.en.md) | **基址更正（2026-11-28）** | payload 基址是 `0x10020000`；本文其余页里的 `0x1035xxxx` 代码地址 +`0x20000`；字面量常量不变 |
+| [m2-rerun.md](m2-rerun.md) / [.en](m2-rerun.en.md) | **2026-11-28 实跑复跑**（本机构建 QEMU 11.1.0） | 正确基址下 assisted init 0 异常并跑到 `0x10235618`（cp1 undef 消失）；real reset 进 boot monitor `0x40002302` |
 | [d850-reset.md](d850-reset.md) | 从 reset 字 `0x1037CBA8` 起跑 | 0 异常、0 MMIO；PC 弹回 0 并滑到 halt（**旧基址 `0x10000000` 的结果，见 [bootrom-base.md](bootrom-base.md)**） |
 | [d850-init-no-fixture.md](d850-init-no-fixture.md) | 辅助入口 `0x1035CE30`（正确基址 `0x1037CE30`），无页表夹具 | MMU 打开后 prefetch abort；表遍历读 `0x40000000`/`0x40001000` size=8 |
 | [d850-init-lpae.md](d850-init-lpae.md) | 同一入口 + `--e5-tables` | **0 异常**；init 跑完并 `bx ip` 到 `0x40028FF8` |
@@ -18,7 +22,6 @@
 | [full-firmware-scope.md](full-firmware-scope.md) | 全固件 TOC/模块扫描 | a1330/wma/tpj/b1330 均无 `0x90001046` 直接初始化；更像 boot ROM |
 | [m1-mmu.md](m1-mmu.md) | M1：TTBR/0x800E8450 别名 | 真实 reset 过 `0x1037CD3C`，进入 `0x40028FF8` stage-2 |
 | [m2-tkernel.md](m2-tkernel.md) | M2：T-Kernel 入口初步（2026-11-28 修订） | T-Kernel 在 `0x40000000` 窗内；停在 `0x400022F8` 命令循环；静态 shell 只有 `Help`；服务槽 `0x4007C5D0` 为 0 |
-| [m2-rerun.md](m2-rerun.md) | **2026-11-28 实跑复跑**（本机构建 QEMU 11.1.0） | 正确基址下 assisted init 0 异常并跑到 `0x10235618`（cp1 undef 消失）；real reset 进 boot monitor `0x40002302` |
 | [working-loader.md](working-loader.md) | D850 working loader 短分析 | 补丁在 a1330；`WLM1P`/`CORE.WLM`；日志插桩点 |
 | [assisted-gui.md](assisted-gui.md) | assisted 冷调用 GUI 路线 | APPMENU 是状态 handler；LCD init `0x1033A3F4` 可调用；无 framebuffer |
 

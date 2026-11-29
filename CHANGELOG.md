@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.3.4 — 2026-11-29
+
+Documentation pass: publish the WSL build recipe as its own page and add the
+English counterparts of the 2026-11-28 correction/re-run evidence.
+
+### Added
+
+- `docs/build-wsl.md` / `docs/build-wsl.en.md`: the measured no-admin,
+  no-Store WSL2 build path (imported `ubuntu-base` rootfs, http apt mirror,
+  `python3-tomli`, pre-seeded `subprojects/`, configure flags, timing). The
+  build section of `docs/build.md` now points at it.
+- `evidence/bootrom-base.en.md`, `evidence/m2-rerun.en.md`: English versions
+  of the base correction and the re-run page.
+- `evidence/README.en.md`: English evidence index; the Chinese index now links
+  the English twins and labels them.
+
+### Changed
+
+- README / README.en: the build section links the WSL guide in both languages.
+- `docs/build.md`: test count corrected to 12.
+
 ## 0.3.3 — 2026-11-28
 
 Built the overlay from source on this host and re-ran the M2 experiments with

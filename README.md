@@ -64,7 +64,9 @@ M1/M2 见 [evidence/m1-mmu.md](evidence/m1-mmu.md)、[evidence/m2-tkernel.md](ev
 
 ### 构建
 
-需要 QEMU 11.1.0 源码树和 C 工具链（Linux / WSL）：
+需要 QEMU 11.1.0 源码树和 C 工具链（Linux / WSL）。没有管理员权限、不能用
+Microsoft Store 的精简版 Windows 10 也有实测过的路径：
+[docs/build-wsl.md](docs/build-wsl.md)（[English](docs/build-wsl.en.md)）。
 
 ```sh
 cd /path/to/qemu-11.1.0

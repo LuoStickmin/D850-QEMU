@@ -64,7 +64,9 @@ Details: [docs/status.md](docs/status.md), [docs/bootrom.md](docs/bootrom.md),
 
 ## Quick start
 
-Build (QEMU 11.1.0 tree, Linux/WSL):
+Build (QEMU 11.1.0 tree, Linux/WSL). A stripped Windows 10 without admin rights
+or the Microsoft Store also has a measured path:
+[docs/build-wsl.en.md](docs/build-wsl.en.md) ([中文](docs/build-wsl.md)).
 
 ```sh
 cd /path/to/qemu-11.1.0
