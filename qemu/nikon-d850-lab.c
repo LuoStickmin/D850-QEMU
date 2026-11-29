@@ -119,6 +119,13 @@ typedef struct NikonD850MachineState {
     unsigned watch_events;      /* rate-limit counter for d850-watch lines     */
     uint8_t *bootrom_ram;       /* host pointer into the bootrom RAM           */
     MemoryRegion watch_mr;      /* write-watch overlay for that page           */
+    bool console;               /* fabricate console object + I/O stub         */
+    char *console_input;        /* file with bytes to feed to the console      */
+    MemoryRegion console_page;  /* 0x4007C000 shadow holding the two pointers  */
+    MemoryRegion console_regs;  /* 0x400F0200 TX/RX registers                  */
+    uint32_t console_shadow[2]; /* {object ptr, service stub ptr}              */
+    GByteArray *console_rx;     /* pending input bytes                         */
+    unsigned con_events;        /* rate-limit counter for d850-con lines       */
     uint64_t bootrom_tables_base; /* default 0x40708000                     */
     uint64_t bootrom_arg;       /* value to place at [0x400E8450]          */
     uint32_t boottimer_count;   /* diagnostic free-running counter         */
@@ -328,6 +335,114 @@ static const MemoryRegionOps d850_watch_ops = {
     .valid.max_access_size = 8,
     .impl.min_access_size = 1,
     .impl.max_access_size = 8,
+};
+
+/*
+ * Fabricated console (console=on).
+ *
+ * The boot monitor's console stack is dead because two pointers are zero:
+ *   0x4007C3D0 -> console object, object[+4] = device handle
+ *   0x4007C5D0 -> device I/O entry called by 0x40028708 (write, opcode
+ *                 0x80840400) and 0x400286D0 (read, opcode 0x80830400) with
+ *                 r0 = {handle, len, buf, consumed_ptr}, r1 = opcode,
+ *                 r2 = caller LR, return 0 on success.
+ *
+ * This option presets both: a shadow page at 0x4007C000 returns the two
+ * pointers while forwarding every other byte to the real bootrom RAM, a small
+ * ARM stub at 0x400F0000 implements the ABI against TX/RX registers at
+ * 0x400F0200/04/08, and the object lives at 0x400F0100.  Input bytes come from
+ * the file named by console-input-file; output goes to the machine's serial
+ * chardev.
+ *
+ * STATUS (2026-11-29): experimental.  The object, stub and registers are
+ * installed and a machine-side read of 0x4007C3D0 returns the object pointer,
+ * but the guest's putc/getc never consume them: a poison value written to the
+ * 0x40001F28 literal is not read at all, and the stub at 0x400F0000 is never
+ * executed.  The open question is which physical address the payload's MMU
+ * maps 0x4007C3D0 / 0x40001F28 to (M1's TTBR1 maps 0x40000000 to 0x80000000),
+ * i.e. whether the guest runs a second copy of the window in DRAM.
+ */
+#define D850_CONSOLE_PAGE      0x4007C000
+#define D850_CONSOLE_PAGE_SIZE 0x1000
+#define D850_CONSOLE_OBJ_OFF   0x3D0
+#define D850_CONSOLE_SVC_OFF   0x5D0
+#define D850_CONSOLE_STUB      0x400F0000
+#define D850_CONSOLE_OBJ       0x400F0100
+#define D850_CONSOLE_TX        0x400F0200
+#define D850_CONSOLE_RXSTAT    0x400F0204
+#define D850_CONSOLE_RXDATA    0x400F0208
+#define D850_CONSOLE_SLOTS     0x400F0300
+
+/* Assembled with arm-none-eabi-as (see docs/console.md). */
+static const uint8_t d850_console_stub[] = {
+    0xf0, 0x41, 0x2d, 0xe9, 0x00, 0x40, 0xa0, 0xe1, 0x04, 0x50, 0x94, 0xe5,
+    0x08, 0x60, 0x94, 0xe5, 0x00, 0x80, 0xa0, 0xe3, 0x54, 0x70, 0x9f, 0xe5,
+    0x07, 0x00, 0x51, 0xe1, 0x07, 0x00, 0x00, 0x0a, 0x00, 0x00, 0x55, 0xe3,
+    0x0d, 0x00, 0x00, 0xda, 0x01, 0x00, 0xd6, 0xe4, 0x40, 0x70, 0x9f, 0xe5,
+    0x00, 0x00, 0xc7, 0xe5, 0x01, 0x80, 0x88, 0xe2, 0x01, 0x50, 0x55, 0xe2,
+    0xf7, 0xff, 0xff, 0xea, 0x30, 0x70, 0x9f, 0xe5, 0x00, 0x00, 0x97, 0xe5,
+    0x00, 0x00, 0x50, 0xe3, 0x03, 0x00, 0x00, 0x0a, 0x24, 0x70, 0x9f, 0xe5,
+    0x00, 0x00, 0xd7, 0xe5, 0x00, 0x00, 0xc6, 0xe5, 0x01, 0x80, 0xa0, 0xe3,
+    0x0c, 0x00, 0x94, 0xe5, 0x00, 0x80, 0x80, 0xe5, 0x00, 0x00, 0xa0, 0xe3,
+    0xf0, 0x81, 0xbd, 0xe8, 0x00, 0x04, 0x83, 0x80, 0x00, 0x02, 0x0f, 0x40,
+    0x04, 0x02, 0x0f, 0x40, 0x08, 0x02, 0x0f, 0x40,
+};
+
+static uint64_t d850_console_reg_read(void *opaque, hwaddr addr, unsigned size)
+{
+    NikonD850MachineState *s = opaque;
+
+    if (addr == 4) {                       /* status: input pending? */
+        unsigned pending = s->console_rx && s->console_rx->len > 0;
+
+        if (s->con_events < 12) {
+            qemu_log_mask(LOG_GUEST_ERROR, "d850-con: rd rxstat -> %u\n",
+                          pending);
+        }
+        s->con_events++;
+        return pending;
+    }
+    if (addr == 8) {                       /* data */
+        uint8_t c = 0;
+
+        if (s->console_rx && s->console_rx->len > 0) {
+            c = s->console_rx->data[0];
+            g_byte_array_remove_index(s->console_rx, 0);
+        }
+        if (s->con_events < 12) {
+            qemu_log_mask(LOG_GUEST_ERROR, "d850-con: rd rxdata -> 0x%02x\n",
+                          c);
+        }
+        s->con_events++;
+        return c;
+    }
+    return 0;
+}
+
+static void d850_console_reg_write(void *opaque, hwaddr addr, uint64_t value,
+                                   unsigned size)
+{
+    NikonD850MachineState *s = opaque;
+
+    if (addr == 0) {                       /* TX data */
+        uint8_t c = value;
+
+        if (s->con_events < 12) {
+            qemu_log_mask(LOG_GUEST_ERROR, "d850-con: tx 0x%02x\n", c);
+        }
+        s->con_events++;
+        qemu_chr_fe_write_all(&s->chr, &c, 1);
+    }
+}
+
+static const MemoryRegionOps d850_console_reg_ops = {
+    .read = d850_console_reg_read,
+    .write = d850_console_reg_write,
+    .endianness = DEVICE_LITTLE_ENDIAN,
+    .valid.min_access_size = 1,
+    .valid.max_access_size = 4,
+    .impl.min_access_size = 1,
+    .impl.max_access_size = 4,
 };
 
 static const MemoryRegionOps d850_probe_ops = {
@@ -1253,6 +1368,36 @@ static void nikon_d850_set_watch(Object *obj, bool value, Error **errp)
     s->watch = value;
 }
 
+static bool nikon_d850_get_console(Object *obj, Error **errp)
+{
+    NikonD850MachineState *s = NIKON_D850_MACHINE(obj);
+
+    return s->console;
+}
+
+static void nikon_d850_set_console(Object *obj, bool value, Error **errp)
+{
+    NikonD850MachineState *s = NIKON_D850_MACHINE(obj);
+
+    s->console = value;
+}
+
+static char *nikon_d850_get_console_input(Object *obj, Error **errp)
+{
+    NikonD850MachineState *s = NIKON_D850_MACHINE(obj);
+
+    return g_strdup(s->console_input);
+}
+
+static void nikon_d850_set_console_input(Object *obj, const char *value,
+                                         Error **errp)
+{
+    NikonD850MachineState *s = NIKON_D850_MACHINE(obj);
+
+    g_free(s->console_input);
+    s->console_input = g_strdup(value);
+}
+
 static void nikon_d850_get_bootrom_tables_base(Object *obj, Visitor *v,
                                                const char *name, void *opaque,
                                                Error **errp)
@@ -1606,7 +1751,13 @@ static void d850_load_bootrom(NikonD850MachineState *s, const char *path,
         g_free(data);
         exit(1);
     }
-    rom_add_blob_fixed(path, data, size, addr);
+    /*
+     * Load straight into the RAM at machine init instead of registering a
+     * ROM blob: the window is a fixture, and rom_reset() would otherwise
+     * overwrite the literal patches that console=on makes in it.
+     */
+    memcpy((uint8_t *)memory_region_get_ram_ptr(&s->bootrom) +
+           (addr - D850_BOOTROM_BASE), data, size);
     info_report("nikon-d850: bootrom '%s' loaded: %" G_GSIZE_FORMAT
                 " bytes at 0x%08" PRIx64, path, size, addr);
     g_free(data);
@@ -1990,6 +2141,60 @@ static void nikon_d850_init(MachineState *machine)
             info_report("nikon-d850: watching writes in "
                         "0x%08x..0x%08x", D850_WATCH_BASE,
                         D850_WATCH_BASE + D850_WATCH_SIZE);
+        }
+
+        if (s->console) {
+            uint32_t *obj;
+            uint32_t *slot;
+            uint8_t *base;
+
+            s->bootrom_ram = memory_region_get_ram_ptr(&s->bootrom);
+            base = s->bootrom_ram;
+            memcpy(base + (D850_CONSOLE_STUB - D850_BOOTROM_BASE),
+                   d850_console_stub, sizeof(d850_console_stub));
+            obj = (uint32_t *)(base + (D850_CONSOLE_OBJ - D850_BOOTROM_BASE));
+            obj[0] = 0x100;             /* object id                     */
+            obj[1] = 1;                 /* device handle                 */
+            obj[2] = 0;
+            obj[3] = 0;
+            slot = (uint32_t *)(base +
+                                (D850_CONSOLE_SLOTS - D850_BOOTROM_BASE));
+            slot[0] = D850_CONSOLE_OBJ;
+            slot[1] = D850_CONSOLE_STUB;
+            /* Repoint the two literals at our slot; the window is plain RAM,
+             * so this survives (d850_load_bootrom no longer uses a rom blob). */
+            stl_le_p(base + (0x40001F28 - D850_BOOTROM_BASE),
+                     D850_CONSOLE_SLOTS);
+            stl_le_p(base + (0x40028704 - D850_BOOTROM_BASE),
+                     D850_CONSOLE_SLOTS + 4);
+            stl_le_p(base + (0x4002873C - D850_BOOTROM_BASE),
+                     D850_CONSOLE_SLOTS + 4);
+            memory_region_init_io(&s->console_regs, OBJECT(s),
+                                  &d850_console_reg_ops, s,
+                                  "nikon-d850.console-regs", 0x20);
+            memory_region_add_subregion_overlap(sysmem, D850_CONSOLE_TX,
+                                                &s->console_regs, 1);
+            s->console_rx = g_byte_array_new();
+            if (s->console_input) {
+                gchar *data = NULL;
+                gsize size = 0;
+                GError *err = NULL;
+
+                if (!g_file_get_contents(s->console_input, &data, &size,
+                                         &err)) {
+                    error_report("nikon-d850: cannot read "
+                                 "console-input-file '%s': %s",
+                                 s->console_input,
+                                 err ? err->message : "unknown error");
+                    g_clear_error(&err);
+                    exit(1);
+                }
+                g_byte_array_append(s->console_rx, (const guint8 *)data, size);
+                g_free(data);
+            }
+            info_report("nikon-d850: console object 0x%08x, stub 0x%08x, "
+                        "%u input bytes", D850_CONSOLE_OBJ, D850_CONSOLE_STUB,
+                        s->console_rx->len);
         }
 
         if (s->bootrom_tables && (s->bootrom_tables_base & 0xfff)) {
@@ -2569,6 +2774,17 @@ static void nikon_d850_class_init(ObjectClass *oc, const void *data)
         "Log guest writes in the bootrom control page 0x4007C000..0x4007CFFF "
         "(shell table 0x4007C3B8, console object 0x4007C3D0, service slot "
         "0x4007C5D0) with the writing PC");
+    object_class_property_add_bool(oc, "console",
+                                   nikon_d850_get_console,
+                                   nikon_d850_set_console);
+    object_class_property_set_description(oc, "console",
+        "Fabricate the console object and the 0x4007C5D0 service stub so the "
+        "boot monitor's prompt/getc work against the serial chardev");
+    object_class_property_add_str(oc, "console-input",
+                                  nikon_d850_get_console_input,
+                                  nikon_d850_set_console_input);
+    object_class_property_set_description(oc, "console-input",
+        "File whose bytes are fed to the fabricated console as input");
     object_class_property_add(oc, "bootrom-tables-base", "uint64",
                               nikon_d850_get_bootrom_tables_base,
                               nikon_d850_set_bootrom_tables_base, NULL, NULL);
