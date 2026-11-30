@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.4.4 — 2026-11-30
+
+Cold-jump matrix: no bare entry reaches T-Kernel.
+
+- Tried `0x40004400`, `0x4000445E`, `0x40004492`, `0x400044D6`,
+  `0x4002FE44`, `0x4002FF00`, `0x40028FF8`, `0x40002302` from the boot
+  monitor without `console=on`.
+- `init_kernel` runs into `0x4094xxxx`; FirstLoad/other entries land in
+  exception vectors; stage-2 returns to the monitor.
+- Conclusion: cold entry alone cannot bypass the missing context; need the
+  real monitor command or real device/service tables.
+- Evidence: [evidence/entry-path-matrix.md](evidence/entry-path-matrix.md).
+
 ## 0.4.3 — 2026-11-30
 
 The console fixture changes the boot path; `init_kernel` failure is suspect.
