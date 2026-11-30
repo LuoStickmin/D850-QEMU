@@ -158,6 +158,31 @@ R4 = 0x000EFC5C
 （`exit=0`，UART 只有初始 1 字节），连 shell 都没起来。
 因此该服务不是“清结构体”能替代的，需要按 opcode 实现真实设备语义。
 
+## 尝试：绕过 init_kernel 错误返回（失败）
+
+试图把 `0x4000444E` 的错误返回改成 `movs r0,#0; pop {r4,pc}`：
+
+```text
+b1330 window 0x444E -> 00 20 10 bd
+bootrom 0x444E      -> 00 20 10 bd
+```
+
+结果：UART 仍然打印 `!ERROR! init_kernel`，没有变化。
+
+CPU trace 显示错误文本的实际调用链是：
+
+```text
+console stub
+<- 0x4002872C   service wrapper
+<- 0x40001F00   putc caller
+<- 0x4000222A   string printer
+<- 0x400291A4   T-Kernel SVC return
+```
+
+也就是说，错误是经 **T-Kernel SVC 处理路径**打印的，不是
+`0x4000444E` 这个普通错误返回分支。
+绕过必须改 SVC/init 错误处理路径，而不是只改 `0x4000444E`。
+
 ## 复现
 
 ```sh
@@ -166,4 +191,5 @@ flash-size=0x2000000,bootrom=runs/bootrom_seg3.bin,
 console=on,console-input=runs/console2/in.txt
 -serial file:runs/console2/uart.log
 ```
+
 

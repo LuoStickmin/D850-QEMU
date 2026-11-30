@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.4.2 — 2026-11-30
+
+Negative result: patching the `0x4000444E` error return does not bypass
+`init_kernel`.
+
+- Patched both the b1330 boot-window copy and the bootrom at `0x444E` to
+  `movs r0,#0; pop {r4,pc}`; the UART still prints `!ERROR! init_kernel`.
+- CPU trace shows the message goes through the T-Kernel SVC path:
+  `console stub <- 0x4002872C <- 0x40001F00 <- 0x4000222A <- 0x400291A4`.
+- A real bypass must target the SVC/init error path, not that plain return
+  branch.
+- Evidence: [evidence/console-dram.md](evidence/console-dram.md).
+
 ## 0.4.1 — 2026-11-30
 
 Negative result: a generic service stub does not satisfy `init_kernel`.
