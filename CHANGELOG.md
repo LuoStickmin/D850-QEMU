@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.4.3 — 2026-11-30
+
+The console fixture changes the boot path; `init_kernel` failure is suspect.
+
+- Baseline without `console=on`: stock b1330 + bootrom_seg3 never reaches
+  `0x40004400`, `0x40004D78`, or `0x40017576`; it stays in the monitor at
+  `0x40002302`.
+- With `console=on` and **empty input**, the same run reaches
+  `0x40004D78`/`0x40017576` and prints `!ERROR! init_kernel`.
+- The fabricated device object `[0x4007C3D0]`/`[0x400E8464]` is what pulls
+  boot into that init path.
+- Therefore the error is likely a fixture artifact; roll back the console
+  fixture before judging `init_kernel`.
+- Evidence: [evidence/console-side-effects.md](evidence/console-side-effects.md).
+
 ## 0.4.2 — 2026-11-30
 
 Negative result: patching the `0x4000444E` error return does not bypass
