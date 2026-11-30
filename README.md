@@ -27,28 +27,28 @@ Nikon D850（EXPEED 5 / E5）固件研究用的 QEMU 验证原型：一个 `niko
 - 不提供签名、重打包或升级容器处理；
 - 不是自然上电启动：入口、栈、页表夹具都是主机侧辅助，结论按“辅助启动”标注。
 
-## 当前状态（2026-11-28）
+## 当前状态（2026-11-30）
 
 | 项目 | 状态 |
 | --- | --- |
 | 机器 `nikon-d850` | ✅ 已写并在 QEMU 11.1.0 上编译、实跑 |
 | 镜像装入 | ✅ `b1330_131.bin`（25,671,414 B）；payload 基址 **`0x10020000`**（Fenestra 基址，file 0 = VA `0x10020000`），见 [evidence/bootrom-base.md](evidence/bootrom-base.md) |
 | reset 字 `0x1037CBA8` | ✅ 真 reset handler：file `0x35CBA8` = `ldr pc` → `msr cpsr` → 关 cache；真实 reset 已越过 MIDR gate 进入 `0x40028FF8` stage-2 和 boot ROM |
-| M1：MMU/bootarg | ✅ 安全 `TTBR0=0x10389000`（**字面量本身，不随基址变**）；虚拟 `0x400E8450` → 物理 `0x800E8450`，已加 bootarg 别名 |
-| M2：T-Kernel | ⚠️ T-Kernel 在 `0x40000000` 窗内（`init_kernel`/`start_system`/`FirstLoad1`）；停在 `0x400022F8` 的输入/命令循环；静态 shell 命令表只有 `Help` |
-| 真实 reset 实跑 | ✅ 2026-11-28 实测（[evidence/m2-rerun.md](evidence/m2-rerun.md)）：MIDR gate（`midr=0x410FC0F4`）→ `0x40028FF8` → boot monitor `0x40002302`；0 undef、1 个 non-fatal data abort（`DFAR=0xC`） |
-| 未建模 MMIO | ✅ 当前路径只剩 6 个：`0x51000020`、`0x51200010/14/18`、`0x512D0000`、`0x5E0014EC` |
+| M1：MMU/bootarg | ✅ 安全 `TTBR0=0x10389000`；虚拟 `0x400E8450` → 物理 `0x800E8450`，已加 bootarg 别名 |
+| M2：T-Kernel | ⚠️ T-Kernel 已在 `0x40000000` 窗内定位，但 **stock 路径没有真正进入 init**；冷跳 init_kernel/FirstLoad 全部失败（[evidence/entry-path-matrix.md](evidence/entry-path-matrix.md)） |
+| 真实 reset 实跑 | ✅ 2026-11-30 基线：MIDR gate（`midr=0x410FC0F4`）→ `0x40028FF8` → boot monitor `0x40002302`；0 undef、1 个 non-fatal data abort（`DFAR=0xC`） |
+| boot monitor / shell | ⚠️ 命令表 `0x4007C3B8` 只有 `Help/H/0x40001FD3`；没有 `boot`/`load`/`init` 命令 |
+| console=on 夹具 | ⚠️ 可输出 `TM> Help`，但它伪造设备对象，会改变启动路径；`!ERROR! init_kernel` 很可能是夹具副作用（[evidence/console-side-effects.md](evidence/console-side-effects.md)） |
+| 未建模 MMIO | ✅ 当前 stock 路径只剩 6 个：`0x51000020`、`0x51200010/14/18`、`0x512D0000`、`0x5E0014EC` |
 | CPU 假设 | ✅ LPAE（`mcrr` 写 TTBR）；真实 reset 需 `midr=0x410FC0F4` 才过 MIDR gate |
 | M-core `nikon-d850-mcore`（a1330） | ✅ 跑过 reset/时钟/命令块，停在 idle `0xC05E`；无异常，未找到 console TX |
 | 显示代码（静态） | ✅ `b1330` 内有 `PLL_LCD`/`TFT`/`EGL`/`DMP`/`HDMI`/菜单字符串 |
 | GUI / LCD | ❌ 固件仍未写 framebuffer；QEMU 只有 host-side PPM dump（测试卡见 [docs/display.md](docs/display.md)） |
-| assisted GUI 冷调用 | ⚠️ APPMENU 是菜单状态 handler；LCD init `0x1033A3F4` 可调用；仍无 framebuffer，需要 T-Kernel 任务 checkpoint（[evidence/assisted-gui.md](evidence/assisted-gui.md)） |
-| UART / 串口输出 | ❌ A-core 未观测到（`uart=0B`）；M-core 也未找到 TX 路径 |
+| assisted GUI 冷调用 | ⚠️ APPMENU 是菜单状态 handler；LCD init `0x1033A3F4` 可调用；仍无 framebuffer |
 | 真机验证 | ❌ 本原型不产生可刷写镜像，也没有实机记录 |
 
-一句话：**真实 reset 已经越过 MIDR gate 和 MMU，进入 boot ROM/stage-2；
-T-Kernel 也在 `0x40000000` 窗内，当前卡在 boot monitor 的输入/命令循环和
-运行时服务注册（`0x4007C5D0`），不是启动链本身。**
+一句话：**M1 已完成；T-Kernel 位置已确认，但 stock 路径只到 boot monitor，
+没有找到真实的 boot/load 命令或设备/服务表，M2 尚未打通；M3 GUI 未开始。**
 
 > ⚠️ **基址更正（2026-11-28）**：payload 基址是 `0x10020000`，不是 `0x10000000`。
 > 本文里带 `0x1035xxxx`/`0x1038xxxx` 的**代码地址**是旧标注，一律 +`0x20000`；
@@ -56,9 +56,10 @@ T-Kernel 也在 `0x40000000` 窗内，当前卡在 boot monitor 的输入/命令
 > [evidence/bootrom-base.md](evidence/bootrom-base.md)。
 
 细节：[docs/status.md](docs/status.md)、[docs/boot-chain.md](docs/boot-chain.md)、
-[docs/bootrom.md](docs/bootrom.md)；运行证据在 [evidence/](evidence/README.md)，
-M1/M2 见 [evidence/m1-mmu.md](evidence/m1-mmu.md)、[evidence/m2-tkernel.md](evidence/m2-tkernel.md)、
-基址更正见 [evidence/bootrom-base.md](evidence/bootrom-base.md)。
+[docs/bootrom.md](docs/bootrom.md)；运行证据在 [evidence/](evidence/README.md)。
+M1/M2 见 [evidence/m1-mmu.md](evidence/m1-mmu.md)、[evidence/m2-tkernel.md](evidence/m2-tkernel.md)；
+console 夹具副作用见 [evidence/console-side-effects.md](evidence/console-side-effects.md)；
+冷跳矩阵见 [evidence/entry-path-matrix.md](evidence/entry-path-matrix.md)。
 
 ## 快速开始
 
@@ -126,7 +127,10 @@ reset 指针是 `0x1037CBA8`。按正确基址解出来是 file `0x35CBA8`：
 以前"`0x1037CBA8` 是 boot-service sled（`b` / `str r0,[r4]` / `pop`）"的结论，
 是按 `payload-base=0x10000000` 读 file `0x37CBA8` 得到的——整体偏了 `0x20000`。
 `runs/real-reset-bootram.log`（`payload-base=0x10020000`、`midr=0x410FC0F4`）
-实测走通 `0x1037CBA8 → 0x1037CD3C → init → 0x40028888`，不再弹回 0。
+实测走通 `0x1037CBA8 → 0x1037CD3C → 0x40028FF8 stage-2 → boot monitor 0x40002302`，
+不再弹回 0。注意：boot monitor 之后没有自动进入 T-Kernel；`console=on` 触发的
+`init_kernel` 路径是伪造设备对象带出来的（见
+[evidence/console-side-effects.md](evidence/console-side-effects.md)）。
 基址证据见 [evidence/bootrom-base.md](evidence/bootrom-base.md)。
 
 ### 2. 镜像内 init 会自己建表、开 MMU、设 VBAR

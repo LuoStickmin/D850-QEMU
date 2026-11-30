@@ -29,7 +29,7 @@ Out of scope: CMOS/ISP/storage/UI emulation, repacking, signatures, upgrade
 containers, and any claim of natural power-on. Entry, stack and page tables are
 host-assisted and labelled as such.
 
-## Status (2026-11-28)
+## Status (2026-11-30)
 
 | Item | Status |
 | --- | --- |
@@ -37,20 +37,20 @@ host-assisted and labelled as such.
 | Image load | `b1330_131.bin` (25,671,414 B); payload base is **`0x10020000`** (Fenestra base, file 0 = VA `0x10020000`) — see [evidence/bootrom-base.md](evidence/bootrom-base.md) |
 | Reset word `0x1037CBA8` | real reset handler (file `0x35CBA8`: `ldr pc` → `msr cpsr` → cache off); real reset passes the MIDR gate, enters `0x40028FF8` stage-2 and boot ROM |
 | M1: MMU/bootarg | secure `TTBR0=0x10389000` (a literal, not a shifted label); virtual `0x400E8450` → physical `0x800E8450`; bootarg alias added |
-| M2: T-Kernel | T-Kernel lives in the `0x40000000` window (`init_kernel`/`start_system`/`FirstLoad1`); sits in the `0x400022F8` input/command loop; the static shell table only holds `Help` |
-| Real-reset run | measured 2026-11-28 ([evidence/m2-rerun.md](evidence/m2-rerun.md)): MIDR gate (`midr=0x410FC0F4`) → `0x40028FF8` → boot monitor `0x40002302`; 0 undef, 1 non-fatal data abort (`DFAR=0xC`) |
+| M2: T-Kernel | T-Kernel is located in the `0x40000000` window, but the stock path never enters it; cold jumps to `init_kernel`/FirstLoad all fail ([evidence/entry-path-matrix.md](evidence/entry-path-matrix.md)) |
+| Real-reset run | 2026-11-30 baseline: MIDR gate (`midr=0x410FC0F4`) → `0x40028FF8` → boot monitor `0x40002302`; 0 undef, 1 non-fatal data abort (`DFAR=0xC`) |
+| Boot monitor / shell | command table `0x4007C3B8` only has `Help/H/0x40001FD3`; no `boot`/`load`/`init` command |
+| `console=on` fixture | prints `TM> Help`, but it fabricates a device object and changes the boot path; `!ERROR! init_kernel` is likely a fixture artifact ([evidence/console-side-effects.md](evidence/console-side-effects.md)) |
 | Unmodelled MMIO | only 6 left: `0x51000020`, `0x51200010/14/18`, `0x512D0000`, `0x5E0014EC` |
 | CPU | LPAE; real reset needs `midr=0x410FC0F4` to pass the MIDR gate |
 | M-core `nikon-d850-mcore` (a1330) | boots through reset/clock/command blocks to idle `0xC05E`; no exception, no console TX found |
 | Display code (static) | `b1330` contains `PLL_LCD`/`TFT`/`EGL`/`DMP`/`HDMI`/menu strings |
 | GUI / LCD | no firmware framebuffer writes; QEMU has only a host-side PPM dump (test card: [docs/display.md](docs/display.md)) |
-| UART output | none observed for A-core (`uart=0B`); no TX path found for M-core |
 | Real camera test | none; this prototype produces no flashable image |
 
-In one sentence: **the real reset now clears the MIDR gate and the MMU, reaches
-stage-2/boot ROM; T-Kernel is inside the `0x40000000` window, and the current
-stops are the boot monitor input/command loop and the runtime service
-registration (`0x4007C5D0`), not the boot chain itself.**
+In one sentence: **M1 is complete; T-Kernel is located but the stock path only
+reaches the boot monitor, with no real boot/load command or device/service
+table yet; M2 is not finished and M3 (GUI) has not started.**
 
 > ⚠️ **Base correction (2026-11-28)**: the payload base is `0x10020000`, not
 > `0x10000000`. Code addresses written `0x1035xxxx`/`0x1038xxxx` in this file are
@@ -126,7 +126,10 @@ pointer is `0x1037CBA8`, i.e. file `0x35CBA8`:
 The earlier "boot-service sled" reading (`b` / `str r0,[r4]` / `pop`) came from
 loading at `0x10000000` and reading file `0x37CBA8` — off by `0x20000`.
 `runs/real-reset-bootram.log` (`payload-base=0x10020000`,
-`midr=0x410FC0F4`) runs `0x1037CBA8 → 0x1037CD3C → init → 0x40028888`.
+`midr=0x410FC0F4`) runs `0x1037CBA8 → 0x1037CD3C → 0x40028FF8 stage-2 →
+boot monitor 0x40002302`. It does not enter T-Kernel automatically; the
+`console=on` `init_kernel` path is pulled in by a fabricated device object
+(see [evidence/console-side-effects.md](evidence/console-side-effects.md)).
 
 ### 2. The in-image init builds tables, enables the MMU and sets VBAR
 

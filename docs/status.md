@@ -1,4 +1,11 @@
-# D850-QEMU 状态（2026-11-16）
+# D850-QEMU 状态（2026-11-16，历史记录）
+
+> ⚠️ **2026-11-30 主线更新**：M1 已完成；stock 真实 reset 只到 boot monitor
+> `0x40002302`，没有自动进入 T-Kernel。`console=on` 的 `TM> Help` 和
+> `!ERROR! init_kernel` 是**伪造设备对象**带出来的旁路，不是 stock 行为。
+> 冷跳 `init_kernel`/FirstLoad 全部失败（[../evidence/entry-path-matrix.md](../evidence/entry-path-matrix.md)）。
+> 本文 §1–§6 是历史实验记录，当前状态以 [../README.md](../README.md)、
+> [../evidence/console-side-effects.md](../evidence/console-side-effects.md) 为准。
 
 > ⚠️ **2026-11-28 更正**：payload 基址是 `0x10020000`（不是 `0x10000000`）。
 > 本文里 `0x1035xxxx`/`0x1038xxxx` 的**代码地址**是旧标注，+`0x20000` 才对；

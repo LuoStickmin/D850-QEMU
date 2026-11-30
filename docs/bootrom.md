@@ -3,6 +3,11 @@
 > 状态：2026-11-16 的**静态估计**，不是实测。等真实 dump 到手后应回到本文更新。
 > 结论按置信度标注；不要把“可能”读成“已确认”。
 
+> ⚠️ **2026-11-30 更新**：已从 b1330 段表重建 `0x40000000` 窗（seg1+2+3），
+> 命令表 `Help`/服务槽 `0x4007C5D0` 已能静态看到；但 stock reset 只到
+> boot monitor，T-Kernel 未进入。真实 `0x4007Cxxx` 服务表仍缺，见
+> [../evidence/console-side-effects.md](../evidence/console-side-effects.md)。
+
 ## 1. 先分清两个“boot ROM”
 
 D850（E5）里至少有两个容易混在一起的东西：

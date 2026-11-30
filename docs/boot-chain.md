@@ -9,6 +9,12 @@
 > `TTBR1=0x10380000`、页表 `0x10381C80`/`0x10384FF8`、`VBAR=0x10020000`、
 > `TTBCR=0xB1003104`）不变。证据见 [../evidence/bootrom-base.md](../evidence/bootrom-base.md)。
 
+> ⚠️ **2026-11-30 主线更新**：M1 已过，真实 reset 到 `0x40028FF8` stage-2 后
+> 停在 boot monitor `0x40002302`。§2 的“reset 是服务 sled”结论已作废
+> （`0x1037CBA8` 是真 reset handler）。T-Kernel 尚未真正进入；`console=on`
+> 的 shell/`init_kernel` 是伪造设备对象带出来的旁路，见
+> [../evidence/console-side-effects.md](../evidence/console-side-effects.md)。
+
 ## 1. 向量表（文件偏移 0）
 
 ```text
