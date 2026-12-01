@@ -132,6 +132,7 @@ typedef struct NikonD850MachineState {
     MemoryRegion console_lit3;  /* literal overlay at PA 0x8002873C            */
     MemoryRegion console_lit4;  /* literal overlay at PA 0x80000A60            */
     MemoryRegion console_dev;   /* alias of [0x8007C3D0] at PA 0x800E8464      */
+    MemoryRegion console_svc;   /* firmware dispatcher ptr at PA 0x8007C5D0    */
     uint32_t console_shadow[2]; /* {object ptr, service stub ptr}              */
     GByteArray *console_rx;     /* pending input bytes                         */
     unsigned con_events;        /* rate-limit counter for d850-con lines       */
@@ -592,6 +593,26 @@ static uint64_t d850_console_lit4_read(void *opaque, hwaddr addr,
 
 static const MemoryRegionOps d850_console_lit4_ops = {
     .read = d850_console_lit4_read,
+    .write = d850_console_lit_write,
+    .endianness = DEVICE_LITTLE_ENDIAN,
+    .valid.min_access_size = 1,
+    .valid.max_access_size = 4,
+    .impl.min_access_size = 1,
+    .impl.max_access_size = 4,
+};
+
+/* b1330 0x117B30A0 does: [0x4007C5D0] = 0x400288F8.  That dispatcher
+ * indexes the table at 0x103A4FA0; use the firmware's own pointer. */
+#define D850_CONSOLE_SVC 0x400288F8
+
+static uint64_t d850_console_svc_read(void *opaque, hwaddr addr,
+                                      unsigned size)
+{
+    return D850_CONSOLE_SVC;
+}
+
+static const MemoryRegionOps d850_console_svc_ops = {
+    .read = d850_console_svc_read,
     .write = d850_console_lit_write,
     .endianness = DEVICE_LITTLE_ENDIAN,
     .valid.min_access_size = 1,
@@ -2408,6 +2429,11 @@ static void nikon_d850_init(MachineState *machine)
                                      &s->dram8000, 0x7C3D0, 4);
             memory_region_add_subregion_overlap(sysmem, 0x800E8464,
                                                 &s->console_dev, 3);
+            memory_region_init_io(&s->console_svc, OBJECT(s),
+                                  &d850_console_svc_ops, s,
+                                  "nikon-d850.console-svc", 4);
+            memory_region_add_subregion_overlap(sysmem, 0x8007C5D0,
+                                                &s->console_svc, 3);
             s->console_rx = g_byte_array_new();
             if (s->console_input) {
                 gchar *data = NULL;

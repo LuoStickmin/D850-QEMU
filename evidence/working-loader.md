@@ -1,5 +1,19 @@
 # D850 working loader（短分析）
 
+## 模块范围（2026-12-01 更正）
+
+`D850_0131.dec` 的模块范围：
+
+```text
+0xB0      a1330  [0xB0, 0x1000B2)
+0x1000B2  wma    [0x1000B2, 0x1D79DD)
+0x1D79DD  tpj    [0x1D79DD, 0x1E59DF)
+0x1E59DF  b1330  [0x1E59DF, EOF)
+```
+
+所以 `full 0x545A1F` 落在 **wma**，不是 a1330。
+a1330 的 reset 在提取镜像 `0xD4`（big-endian `0xC20D`），但本补丁不在 a1330。
+
 ## 指纹
 
 - 文件：`D850_0131_FLASHED_WORKING_LOADER.bin`
@@ -15,16 +29,16 @@
 
 - 文件头/签名/CRC；
 - `0x2689BB` 的 4 B；
-- 主要注入在 **a1330（M-core）** 的 full offset `0x545A1F` 起；
+- 主要注入在 **wma（A-core loader 模块）** 的 full offset `0x545A1F` 起；
 - `0x546E07/0x546E0F` 的 2 B 表项；
 - 文件尾 2 B。
 - **b1330（A-core）没有差异。**
 
-所以 Fenestra loader 补丁在 a1330，不在 b1330。
+所以 Fenestra loader 补丁在 wma，不在 a1330，也不在 b1330。
 
-## Loader 关键代码（a1330，Thumb）
+## Loader 关键代码（wma，Thumb）
 
-入口 full offset `0x545A1F`（相对 a1330 模块头 0x54596F）：
+入口 full offset `0x545A1F`（wma 模块范围 `0x1000B2..0x1D79DD`）：
 
 ```text
 0x545A25  ldr r0,=0xE0103800
@@ -58,7 +72,7 @@
 
 ## 日志插桩建议
 
-**在 a1330/M-core 侧插桩，A-core b1330 日志看不到它。**
+**在 wma 侧插桩；a1330 只到 `0x1000B2`，`0x545A1F` 不在 a1330。**
 
 建议断点/记录：
 
@@ -84,7 +98,7 @@
 
 ## 未确定
 
-- a1330 的 M-core 运行时基址到 full offset 的精确换算；
+- wma 的运行时基址到 full offset 的精确换算；
 - 三个 `blx` 目标（`0xEF0000D8`、`0x1910232B`、`0x1D10232B`）是服务 ID、SVC 还是函数指针；
 - `0xE0103800` 是共享寄存器还是内存别名；
 - CORE.WLM 被复制/跳转到的最终地址。

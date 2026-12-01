@@ -1,5 +1,44 @@
 # Changelog
 
+## 0.4.7 — 2026-12-01 (local, not pushed)
+
+Extract a1330 and confirm the M-core hardware-boot path.
+
+- `runs/a1330_0131.bin` = file `[0xB0,0x1000B2)`, 1,048,578 B,
+  SHA-256 `a2c6722f...5ccd176c`.
+- Vector at file `0xD0`: SP `0x2000FA30`, reset `0xC20D`; reset code at
+  file `0xC22C` calls `0xC2CE` (register `0x04200F40`) and `0x177E4`
+  (polling/bit setup).
+- a1330 contains no `T-Kernel`/`Fenestra`/`wma` strings; it is the M-core
+  hardware path, not the Fenestra loader.
+- Evidence: [evidence/a1330-extract.md](evidence/a1330-extract.md).
+
+## 0.4.6 — 2026-12-01 (local, not pushed)
+
+Correct the working-loader module attribution: it is **wma**, not a1330.
+
+- Full container ranges: a1330 `[0xB0,0x1000B2)`, wma
+  `[0x1000B2,0x1D79DD)`, tpj `[0x1D79DD,0x1E59DF)`, b1330
+  `[0x1E59DF,EOF)`.
+- `full 0x545A1F` is inside **wma**; a1330 ends at `0x1000B2`.
+- Extracted `runs/a1330_0131.bin` (1,048,578 B): it begins with the b1330
+  TOC record, then a1330 vectors at `0xD0`; reset value `0xD4` is
+  big-endian `0xC20D`.
+- No T-Kernel/Fenestra strings in a1330; it is not the Fenestra loader.
+
+## 0.4.5 — 2026-11-30 (local, not pushed)
+
+Firmware-first: the real service slot value is `0x400288F8`.
+
+- b1330 `0x117B30A0` writes `[0x4007C5D0] = 0x400288F8`;
+  `0x117B30A8` clears it to 0.
+- `0x400288F8` dispatches through the table at `0x103A4FA0`.
+- Opcode `0x80200100` indexes entry `0x20` → `0x40002807`.
+- Returning the real dispatcher pointer still leaves `!ERROR! init_kernel`;
+  `0x40002807` is not reached, so the fake device object/table path is still
+  incomplete.
+- Evidence updated in [evidence/console-dram.md](evidence/console-dram.md).
+
 ## 0.4.4 — 2026-11-30
 
 Cold-jump matrix: no bare entry reaches T-Kernel.
