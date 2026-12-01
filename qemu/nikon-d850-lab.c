@@ -106,6 +106,8 @@ typedef struct NikonD850MachineState {
     MemoryRegion reset2110;     /* 0x21100000 reset display/clock poll page */
     MemoryRegion dram8000;      /* 0x80000000 DRAM/page tables/framebuffer  */
     MemoryRegion reg5430;       /* 0x54300000 LCD/clock register file       */
+    MemoryRegion mbox;          /* optional shared-file mailbox (co-sim)    */
+    char *mbox_path;            /* host path mapped by both co-sim sides    */
 
     CharFrontend chr;
 
@@ -1115,6 +1117,21 @@ static void nikon_d850_set_bootrom(Object *obj, const char *value, Error **errp)
 
     g_free(s->bootrom_path);
     s->bootrom_path = g_strdup(value);
+}
+
+static char *nikon_d850_get_mbox(Object *obj, Error **errp)
+{
+    NikonD850MachineState *s = NIKON_D850_MACHINE(obj);
+
+    return g_strdup(s->mbox_path);
+}
+
+static void nikon_d850_set_mbox(Object *obj, const char *value, Error **errp)
+{
+    NikonD850MachineState *s = NIKON_D850_MACHINE(obj);
+
+    g_free(s->mbox_path);
+    s->mbox_path = g_strdup(value);
 }
 
 static char *nikon_d850_get_flash(Object *obj, Error **errp)
@@ -2328,6 +2345,17 @@ static void nikon_d850_init(MachineState *machine)
         memory_region_add_subregion_overlap(sysmem, 0x80000000,
                                             &s->dram8000, 0);
 
+        if (s->mbox_path) {
+            memory_region_init_ram_from_file(&s->mbox, OBJECT(s),
+                                             "nikon-d850.mbox", 0x1000, 0,
+                                             RAM_SHARED, s->mbox_path, 0,
+                                             &error_fatal);
+            memory_region_add_subregion_overlap(sysmem, 0x900F0000,
+                                                &s->mbox, 1);
+            info_report("nikon-d850: shared mailbox '%s' at 0x900f0000",
+                        s->mbox_path);
+        }
+
         if (s->watch) {
             s->bootrom_ram = memory_region_get_ram_ptr(&s->bootrom);
             memory_region_init_io(&s->watch_mr, OBJECT(s), &d850_watch_ops, s,
@@ -3009,6 +3037,11 @@ static void nikon_d850_class_init(ObjectClass *oc, const void *data)
                                   nikon_d850_set_bootrom);
     object_class_property_set_description(oc, "bootrom",
         "Optional reconstructed 512 KiB image for 0x40000000 (experimental)");
+    object_class_property_add_str(oc, "mbox",
+                                  nikon_d850_get_mbox,
+                                  nikon_d850_set_mbox);
+    object_class_property_set_description(oc, "mbox",
+        "Optional host file mapped as a 4 KiB shared mailbox at 0x900F0000");
     object_class_property_add_bool(oc, "bootrom-tables",
                                    nikon_d850_get_bootrom_tables,
                                    nikon_d850_set_bootrom_tables);
@@ -3137,6 +3170,8 @@ typedef struct NikonD850McoreState {
     MemoryRegion probe;         /* catch-all diagnostic window            */
     ARMv7MState armv7m;
     MemoryRegion scb;           /* BE8-visible CPACR/VTOR shim            */
+    MemoryRegion mbox;          /* optional shared-file mailbox (co-sim)  */
+    char *mbox_path;
     uint32_t scb_regs[0x100 / 4];
     uint8_t *image;
     uint8_t *flash_image;
@@ -3379,6 +3414,17 @@ static void nikon_d850_mcore_init(MachineState *machine)
                           "mcore.probe", 0x100000000ULL);
     memory_region_add_subregion_overlap(&s->board, 0, &s->probe, -1000);
 
+    if (s->mbox_path) {
+        memory_region_init_ram_from_file(&s->mbox, OBJECT(machine),
+                                         "mcore.mbox", 0x1000, 0,
+                                         RAM_SHARED, s->mbox_path, 0,
+                                         &error_fatal);
+        memory_region_add_subregion_overlap(&s->board, 0x30000000,
+                                            &s->mbox, 1);
+        info_report("nikon-d850-mcore: shared mailbox '%s' at 0x30000000",
+                    s->mbox_path);
+    }
+
     /* First two peripherals touched by the a1330 reset path. */
     mcore_add_regfile(s, 0x400F2000, 0x1000, "mcore.clk");
     mcore_add_regfile(s, 0x400F3000, 0x1000, "mcore.cmd");
@@ -3429,6 +3475,20 @@ static void nikon_d850_mcore_set_strict(Object *obj, bool value, Error **errp)
     NIKON_D850_MCORE(obj)->strict = value;
 }
 
+static char *nikon_d850_mcore_get_mbox(Object *obj, Error **errp)
+{
+    return g_strdup(NIKON_D850_MCORE(obj)->mbox_path);
+}
+
+static void nikon_d850_mcore_set_mbox(Object *obj, const char *value,
+                                      Error **errp)
+{
+    NikonD850McoreState *s = NIKON_D850_MCORE(obj);
+
+    g_free(s->mbox_path);
+    s->mbox_path = g_strdup(value);
+}
+
 static void nikon_d850_mcore_class_init(ObjectClass *oc, const void *data)
 {
     MachineClass *mc = MACHINE_CLASS(oc);
@@ -3443,6 +3503,11 @@ static void nikon_d850_mcore_class_init(ObjectClass *oc, const void *data)
                                    nikon_d850_mcore_set_strict);
     object_class_property_set_description(oc, "strict",
         "Stop on the first unmodelled access (the access is still logged)");
+    object_class_property_add_str(oc, "mbox",
+                                  nikon_d850_mcore_get_mbox,
+                                  nikon_d850_mcore_set_mbox);
+    object_class_property_set_description(oc, "mbox",
+        "Optional host file mapped as a 4 KiB shared mailbox at 0x30000000");
 }
 
 static const TypeInfo nikon_d850_mcore_info = {

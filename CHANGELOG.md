@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.4.9 — 2026-12-01 (local, not pushed)
+
+Dual-process shared-file mailbox plumbing works.
+
+- Added `mbox=PATH` to both `nikon-d850` and `nikon-d850-mcore`.
+- A-core maps it at `0x900F0000`; M-core at `0x30000000`; both use
+  `RAM_SHARED` on the same host file.
+- `-device loader` writes from either side are visible to the other
+  (`0x11223344` / `0xAABBCCDD`).
+- This only validates the host shared page; guest-side ready/cmd/ack and the
+  single-machine A15+M4 scaffold are still pending.
+- Evidence: [evidence/dual-core-cosim.md](evidence/dual-core-cosim.md).
+
 ## 0.4.8 — 2026-12-01
 
 Document the unverified dual-core co-simulation hypothesis (Chinese/English).
