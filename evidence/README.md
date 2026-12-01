@@ -30,6 +30,7 @@
 | [m2-tkernel.md](m2-tkernel.md) | M2：T-Kernel 入口初步（2026-11-28 修订） | T-Kernel 在 `0x40000000` 窗内；停在 `0x400022F8` 命令循环；静态 shell 只有 `Help`；服务槽 `0x4007C5D0` 为 0 |
 | [working-loader.md](working-loader.md) | D850 working loader 短分析 | 补丁在 **wma**（不是 a1330）；`WLM1P`/`CORE.WLM`；日志插桩点 |
 | [a1330-extract.md](a1330-extract.md) | **a1330 提取与 M-core 硬件初始化（2026-12-01）** | 模块范围 `0xB0..0x1000B2`；reset `0xC20D`；`0xC2CE` 写 `0x04200F40`；无 T-Kernel 字符串 |
+| [dual-core-hypothesis.md](dual-core-hypothesis.md) / [.en](dual-core-hypothesis.en.md) | **双核同时运行猜想（2026-12-01，未验证）** | A/M 可能互相等待；UART 更像日志，握手更可能是共享内存/门铃；先双进程 co-sim，再单 QEMU A15+M4 |
 | [assisted-gui.md](assisted-gui.md) | assisted 冷调用 GUI 路线 | APPMENU 是状态 handler；LCD init `0x1033A3F4` 可调用；无 framebuffer |
 
 `lpae-table.bin` 是 `--e5-tables` 写入的 8 KiB 夹具（两张 4 项 LPAE level-1 表），

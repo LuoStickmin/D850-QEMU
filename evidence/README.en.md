@@ -26,7 +26,9 @@ are listed first.
 | [full-firmware-scope.md](full-firmware-scope.md) | Full-firmware TOC/module scan | no a1330/wma/tpj/b1330 module initialises `0x90001046`; more likely boot-ROM-supplied |
 | [m1-mmu.md](m1-mmu.md) | M1: TTBR/`0x800E8450` alias | real reset passes `0x1037CD3C` and enters `0x40028FF8` stage-2 |
 | [m2-tkernel.md](m2-tkernel.md) | M2: T-Kernel entry, first pass (revised 2026-11-28) | T-Kernel is inside the `0x40000000` window; sits in the `0x400022F8` command loop; the static shell only holds `Help`; `0x4007C5D0` is 0 |
-| [working-loader.md](working-loader.md) | Short analysis of the D850 working loader | the patch lives in a1330; `WLM1P`/`CORE.WLM`; log hook points |
+| [a1330-extract.md](a1330-extract.md) | a1330 extraction + M-core hardware init (2026-12-01) | module range `0xB0..0x1000B2`; reset `0xC20D`; `0xC2CE` writes `0x04200F40`; no T-Kernel strings |
+| [dual-core-hypothesis.en.md](dual-core-hypothesis.en.md) / [涓枃](dual-core-hypothesis.md) | **Dual-core hypothesis (2026-12-01, unverified)** | A/M may wait for each other; UART is likely logging, while the handshake is probably shared memory/doorbell; two-process co-sim first, then one A15+M4 machine |
+| [working-loader.md](working-loader.md) | Short analysis of the D850 working loader | the patch lives in **wma** (not a1330); `WLM1P`/`CORE.WLM`; log hook points |
 | [assisted-gui.md](assisted-gui.md) | Assisted cold-call GUI route | APPMENU is a menu state handler; LCD init `0x1033A3F4` is callable; no framebuffer |
 
 `lpae-table.bin` is the 8 KiB fixture written by `--e5-tables` (two 4-entry

@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.4.8 — 2026-12-01
+
+Document the unverified dual-core co-simulation hypothesis (Chinese/English).
+
+- A-core and M-core may wait for each other; single-core runs stop at the
+  monitor and idle respectively.
+- UART is probably logging, not the handshake; shared RAM +
+  doorbell/interrupt is more likely.
+- Plan: two-process co-sim with a polled mailbox first, then a single
+  heterogeneous A15+M4 QEMU machine.
+- Pages: [evidence/dual-core-hypothesis.md](evidence/dual-core-hypothesis.md),
+  [evidence/dual-core-hypothesis.en.md](evidence/dual-core-hypothesis.en.md).
+
 ## 0.4.7 — 2026-12-01 (local, not pushed)
 
 Extract a1330 and confirm the M-core hardware-boot path.
