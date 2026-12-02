@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.8.5 — 2026-12-02
+
+A-core-on-mcore-machine property fixes are exhausted.
+
+- Tried EL3, secure_memory, system/short page-table overlays, non-secure,
+  IO vs RAM; all yield the same `0x21100020` external abort.
+- Switch direction: use the working `nikon-d850` A-core machine and add an
+  ARMv7M/M4 child + shared mailbox.
+- Evidence: [evidence/dual-core-cosim.md](evidence/dual-core-cosim.md).
+
 ## 0.8.4 — 2026-12-02
 
 Enabling EL3/secure_memory does not change the `0x21100020` abort.

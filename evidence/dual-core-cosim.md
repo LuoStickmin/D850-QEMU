@@ -348,6 +348,33 @@ a15->has_el3 = true;
 并保留 `secure_memory = get_system_memory()`。  
 fault 仍不变，`cpu-secure-memory-0` 在 QMP 里仍为空显示。
 
+## 结论：mcore machine 补 A-core 已到头
+
+`0x21100020` 已经排除：
+
+- IO region 宽度/属性；
+- exclusive/atomic；
+- 强制 non-secure；
+- secure AS alias；
+- `cs->memory` / `secure_memory`；
+- EL3/`has_el3`；
+- system/short-descriptor page-table overlay。
+
+继续在 mcore machine 上补 A-core 只会不断遇到 secure page-table
+walk/属性问题。
+
+反向方案更合理：
+
+```text
+以 nikon-d850 A-core machine 为基础
++ 嵌入 ARMv7M/M4
++ 共享 mailbox
+```
+
+A-core machine 已经能到 monitor；先把 M4 作为子设备接进去，
+再处理 CPU 数量/TCG context 和共享页。
+
+
 
 
 
