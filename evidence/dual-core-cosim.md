@@ -540,6 +540,39 @@ DFAR 0x51200014
 
 当前仍未到 `0x40028FF8`/`0x40002302`。
 
+### bootarg/peer 等待（2026-12-02）
+
+A-core 继续推进后停在：
+
+```text
+0x1037CC7C  ldr r0, [pc, #0x424]   ; 0x400E845C
+0x1037CC80  add r0, r0, #0x40000000
+0x1037CC84  wfe
+0x1037CC88  ldr r1,[r0]
+0x1037CC8C  cmp r1,#0
+0x1037CC90  beq 0x1037CC84
+0x1037CC94  ldr r1,[r0,#4]
+0x1037CC98  cmp r1,#0
+0x1037CC9C  beq 0x1037CC84
+```
+
+即等待：
+
+```text
+PA 0x800E845C
+PA 0x800E8460
+```
+
+bootarg 页只设了 `0x45C`，没有设 `0x460`。补：
+
+```text
+0x800E8460 = 1
+```
+
+之后 A-core 不再卡在该 wait，PC 到 `0x1037CC84/0x1037EAxx` 一带，
+仍没有 CPU0 exception，但还没到 stage-2/monitor。
+
+
 
 
 

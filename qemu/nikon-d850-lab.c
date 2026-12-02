@@ -3449,6 +3449,8 @@ static uint64_t nikon_d850_dual_a15_status_read(void *opaque, hwaddr addr,
     case 0x7000:
     case 0x80018:
         return 0x80000001u;
+    case 0x220:
+        return 0x80000008u;
     case 0x1c:
     case 0x20:
     case 0x24:
@@ -3620,6 +3622,7 @@ static void nikon_d850_mcore_init(MachineState *machine)
             p = memory_region_get_ram_ptr(&s->a15_bootarg);
             stl_le_p(p + 0x450, 0x40708000);
             stl_le_p(p + 0x45c, 1);
+            stl_le_p(p + 0x460, 1);
             memory_region_init_io(&s->a15_mmio, NULL,
                                   &nikon_d850_dual_a15_mmio_ops, s,
                                   "mcore.a15mmio", 0x1000);

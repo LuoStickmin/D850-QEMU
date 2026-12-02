@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.7.3 — 2026-12-02
+
+A-core passes the `0x800E845C`/`0x800E8460` bootarg wait.
+
+- Added the `0x220` bit3 ready value and the `0x51000000`/`0x57100000`
+  pages.
+- A-core reaches `0x1037CC7C` and waits for both `0x800E845C` and
+  `0x800E8460`; only `0x45C` was set.
+- Setting `0x800E8460 = 1` clears the wait; A-core now runs around
+  `0x1037CC84`/`0x1037EAxx` without a CPU0 exception, still short of
+  stage-2/monitor.
+- Evidence: [evidence/dual-core-cosim.md](evidence/dual-core-cosim.md).
+
 ## 0.7.2 — 2026-12-02
 
 A-core continues through more status/MMIO pages to `0x1037E94C`.
