@@ -348,6 +348,17 @@ a15->has_el3 = true;
 并保留 `secure_memory = get_system_memory()`。  
 fault 仍不变，`cpu-secure-memory-0` 在 QMP 里仍为空显示。
 
+再通过 QOM 显式设置：
+
+```c
+object_property_set_bool(OBJECT(acs), "has_el3", true, ...);
+object_property_set_link(OBJECT(acs), "secure-memory",
+                         OBJECT(get_system_memory()), ...);
+```
+
+fault 仍然完全不变。
+
+
 ## 结论：mcore machine 补 A-core 已到头
 
 `0x21100020` 已经排除：

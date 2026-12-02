@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.8.6 — 2026-12-02
+
+QOM `has_el3`/`secure-memory` settings do not change the A-core abort.
+
+- Set both fields and QOM properties before realize.
+- Same `DFSR 0xa10`, `DFAR 0x21100020`; A-core secure AS path is still not
+  what the guest expects.
+- Evidence: [evidence/dual-core-cosim.md](evidence/dual-core-cosim.md).
+
 ## 0.8.5 — 2026-12-02
 
 A-core-on-mcore-machine property fixes are exhausted.
