@@ -329,6 +329,17 @@ fault 仍不变。
 `0x51000701`，fault 也不变。说明 page-table walk 没有走 system
 overlay，或当前不是 short-descriptor 路径。overlay 已移除。
 
+再设置：
+
+```c
+acs->memory = get_system_memory();
+a15->secure_memory = get_system_memory();
+```
+
+让 non-secure/secure AS 都继承 system memory。fault 仍然完全不变。  
+所以 `0x21100020` 不是简单 secure AS 根为空造成的。
+
+
 
 
 ## stock A-core + stock M-core 尝试（2026-12-02）

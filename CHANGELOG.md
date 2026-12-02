@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.8.3 — 2026-12-02
+
+Populate both A15 `memory` and `secure_memory` roots; the abort is unchanged.
+
+- `acs->memory = get_system_memory()` and
+  `a15->secure_memory = get_system_memory()`.
+- Still `DFSR 0xa10`, `DFAR 0x21100020`.
+- The remaining issue is not an empty secure AS root; next is the actual
+  descriptor/memory-type path.
+- Evidence: [evidence/dual-core-cosim.md](evidence/dual-core-cosim.md).
+
 ## 0.8.2 — 2026-12-02
 
 A-core secure AS / page-table walk still does not see the system overlays.

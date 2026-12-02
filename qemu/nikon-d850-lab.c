@@ -3802,13 +3802,15 @@ static void nikon_d850_mcore_init(MachineState *machine)
         }
         {
             CPUState *acs = CPU(object_new("cortex-a15-arm-cpu"));
+            ARMCPU *a15 = ARM_CPU(acs);
 
             acs->memory = get_system_memory();
+            a15->secure_memory = get_system_memory();
             object_property_set_uint(OBJECT(acs), "midr", 0x410FC0F4,
                                      &error_fatal);
             qdev_realize(DEVICE(acs), NULL, &error_fatal);
             acs->as = &address_space_memory;
-            s->a15 = ARM_CPU(acs);
+            s->a15 = a15;
         }
         qemu_register_reset(nikon_d850_dual_a15_reset, s);
         {
