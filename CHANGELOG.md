@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.2 — 2026-12-02
+
+Final stock A/M verification in one QEMU process.
+
+- A-core: `0x40028FF8` then monitor `0x40002302`.
+- CPU0: the known one non-fatal data abort (`DFAR=0xC`); CPU1: 0; CPU2
+  (M4): 0 and idle `0xC05E`.
+- Shared mailbox stays zero: stock firmware does not use the custom mailbox.
+- Evidence: [evidence/dual-core-cosim.md](evidence/dual-core-cosim.md).
+
 ## 1.0.1 — 2026-12-02
 
 Verify the A-core-machine mailbox alias from the embedded M4.

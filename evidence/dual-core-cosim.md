@@ -559,6 +559,29 @@ DERM     ....     ACKM
 
 但这仍是测试 payload；stock A/M 固件还没有使用这个 mailbox。
 
+## stock A/M 最终验证（2026-12-02）
+
+用 stock `b1330_131.bin` + stock `a1330_norm.bin`：
+
+```text
+monitor 0x40002302：✅
+stage-2 0x40028FF8：✅
+M-core idle 0xC05E：✅
+CPU0 exceptions：1（原基线 DFAR=0xC）
+CPU1 exceptions：0
+CPU2 exceptions：0
+```
+
+共享文件：
+
+```text
+00000000: 00000000 00000000 ...
+```
+
+即 stock 固件没有写自定义 mailbox。  
+所以双核运行链路已经成立，但 stock mailbox/门铃协议仍未接上。
+
+
 
 
 
