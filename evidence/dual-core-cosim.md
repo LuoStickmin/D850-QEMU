@@ -682,6 +682,16 @@ DFSR=0xa10 的 FS=0x10，对应 **synchronous external abort**，
 所以页表已经翻译成功，问题在 descriptor 的 memory type/secure/属性，
 或 QEMU 对该 descriptor 的外部 abort 处理。
 
+尝试给 A15 加 secure AS alias：
+
+```c
+cpu_address_space_init(acs, 1, "a15-secure", get_system_memory());
+```
+
+结果 QEMU 创建 CPU 后不再产生 A-core translation/log，已回退。  
+说明当前不能靠简单把 system memory 再塞进 AS1 解决。
+
+
 
 
 

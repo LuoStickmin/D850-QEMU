@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.7.10 — 2026-12-02
+
+Secure-AS alias attempt does not work.
+
+- Tried `cpu_address_space_init(acs, 1, "a15-secure", get_system_memory())`.
+- QEMU creates the CPU but produces no A-core translation/log; reverted.
+- Next: descriptor NS/attribute bits or the A-core machine path.
+- Evidence: [evidence/dual-core-cosim.md](evidence/dual-core-cosim.md).
+
 ## 0.7.9 — 2026-12-02
 
 The fault is a synchronous external abort on a normal 32-bit store.
