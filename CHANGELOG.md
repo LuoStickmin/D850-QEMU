@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.7.8 — 2026-12-02
+
+Replacing `0x51000000` with RAM does not change the `0x21100020` data abort.
+
+- Same DFSR 0xa10 / DFAR 0x21100020.
+- Therefore this is not an IO-region access-size/attribute issue; look at the
+  page-table permissions / secure address space / fault type.
+- Evidence: [evidence/dual-core-cosim.md](evidence/dual-core-cosim.md).
+
 ## 0.7.7 — 2026-12-02
 
 Decode the A-core LPAE entry at `0x1038a840`: `VA 0x21100000` maps to

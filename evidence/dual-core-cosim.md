@@ -657,6 +657,17 @@ QEMU 在 `0x51000000` 已有 `a15_mmio9`，但 A-core 仍然 Data Abort
 所以现在不是“缺 PA 区域”，而是页表 descriptor 的 **属性/权限/secure AS**
 或访问类型问题。
 
+为排除 IO region 属性，把 `0x51000000` 临时改成 RAM：
+
+```c
+memory_region_init_ram(&s->a15_mmio9, ..., 0x1000, ...)
+```
+
+结果 Data Abort 完全不变（DFSR 0xa10，DFAR 0x21100020）。  
+所以不是“IO region 的 access size/attributes”问题，而是更早的
+页表权限/secure 地址空间或 fault 类型。
+
+
 
 
 
