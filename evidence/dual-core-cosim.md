@@ -261,6 +261,45 @@ reset = 0xC22D (Thumb entry 0xC22C)
 说明单机已经能同时承载 **stock M-core** 和 A15 test payload，  
 但 stock M-core 还没有接到共享 mailbox 协议。
 
+## 更正：a1330 真正的向量表在 0x20（2026-12-02）
+
+之前把向量表位置搞错了。
+
+a1330 提取镜像：
+
+```text
+0x00..0x1F  b1330 TOC 记录
+0x20        SP = 0x2000FA30
+0x24        reset = 0xC20D
+```
+
+所以正确的规范化是：
+
+```text
+norm = src[0x20 : 0x100000 + 0x20]
+```
+
+**不需要**再把 0xD0 处的表复制到 0。
+
+用这个镜像跑 `nikon-d850-mcore`：
+
+```text
+exceptions = 0
+undefined  = 0
+PC 到 0xC05E，进入 idle
+```
+
+即 stock M-core 现在稳定初始化，不再 exception storm。  
+`runs/a1330_norm.bin` 已替换为这个正确版本。
+
+同机跑 stock A-core + 正确 M-core：
+
+```text
+CPU1 (M-core) exceptions = 0，M idle = 0xC05E
+CPU0 (A-core) 仍在 0x21100020 external abort
+```
+
+
 ## stock A-core + stock M-core 尝试（2026-12-02）
 
 给 A15 加了 stock 模式：

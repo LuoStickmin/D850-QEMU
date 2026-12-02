@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.8.0 — 2026-12-02
+
+Stock M-core now initializes cleanly to idle; correct a1330 base is `0x20`.
+
+- The a1330 vector table is at file offset `0x20` (SP `0x2000FA30`, reset
+  `0xC20D`), not `0xD0`.
+- Correct image: `src[0x20:0x100000+0x20]`; no vector copy is needed.
+- `runs/a1330_norm.bin` replaced with this image.
+- M-core alone: 0 exceptions, reaches idle `0xC05E`.
+- Single machine: CPU1 (M-core) 0 exceptions and idle; CPU0 (A-core) still
+  hits the `0x21100020` external abort.
+- Evidence: [evidence/dual-core-cosim.md](evidence/dual-core-cosim.md).
+
 ## 0.7.11 — 2026-12-02
 
 Forcing the `0x1038a840` page-table entry to NS=1 has no effect.
