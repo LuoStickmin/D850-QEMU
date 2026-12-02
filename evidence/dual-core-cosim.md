@@ -477,6 +477,37 @@ A-core 仍停在 0x1037EB18
 2. 按 Thumb 重新反汇编 `0x1037EB18`；
 3. 找真正写 timer/状态的路径。
 
+## 重要更正：stale binary（2026-12-02）
+
+之前多次“timer 0 次”的结果不可靠：QEMU overlay 实际上**编译失败**：
+
+```text
+exec/address-spaces.h: No such file or directory
+```
+
+`build_d850_bootrom.sh` 被静默执行，运行的是旧二进制。
+
+修正：
+
+- `exec/address-spaces.h` -> `system/address-spaces.h`；
+- 补 `nikon_d850_dual_a15_mmio_write` 的前向声明。
+
+重新编译后：
+
+- A-core timer 读开始命中（`a15-timer` 4 次）；
+- A-core 离开 `0x1037EB18`；
+- 现在到 `0x1037EB78`，轮询 `0x5430001C` 的 bit31：
+
+```text
+0x1037EB78  ldr r1,[r3,#0x1c]   ; r3=0x54300000
+0x1037EB7C  ands r1,r1,#0x80000000
+0x1037EB80  beq 0x1037EB78
+```
+
+已加 status 模型对 `0x1c/0x20/0x24/0x2c/0x30/0x34` 返回 `0x80000000`，
+但 A-core 仍在该循环，下一步要确认 status 读是否真的命中/被缓存。
+
+
 
 
 

@@ -43,7 +43,7 @@
 
 #include "chardev/char-fe.h"
 #include "exec/cpu-common.h"
-#include "exec/address-spaces.h"
+#include "system/address-spaces.h"
 #include "hw/arm/armv7m.h"
 #include "hw/arm/machines-qom.h"
 #include "hw/core/boards.h"
@@ -3188,6 +3188,11 @@ typedef struct NikonD850McoreState {
     MemoryRegion a15_mmio6;     /* sixth observed A-core MMIO page          */
     MemoryRegion a15_mmio7;     /* seventh observed A-core MMIO page        */
     MemoryRegion a15_timer_alias; /* identity alias of the timer page       */
+    MemoryRegion a15_mmio_id1;  /* identity aliases for pre-MMU early boot  */
+    MemoryRegion a15_mmio_id2;
+    MemoryRegion a15_mmio_id3;
+    MemoryRegion a15_mmio_id4;
+    MemoryRegion a15_mmio_id6;
     MemoryRegion mbox_a;        /* sysmem alias of mbox at 0x900F0000       */
     ARMCPU *a15;
     char *a15_path;
@@ -3379,6 +3384,9 @@ static void nikon_d850_mcore_reset(void *opaque)
     arm_rebuild_hflags(env);
 }
 
+static void nikon_d850_dual_a15_mmio_write(void *opaque, hwaddr addr,
+                                           uint64_t value, unsigned size);
+
 static uint64_t nikon_d850_dual_a15_mmio_read(void *opaque, hwaddr addr,
                                               unsigned size)
 {
@@ -3419,6 +3427,30 @@ static void nikon_d850_dual_a15_mmio_write(void *opaque, hwaddr addr,
 
 static const MemoryRegionOps nikon_d850_dual_a15_mmio_ops = {
     .read = nikon_d850_dual_a15_mmio_read,
+    .write = nikon_d850_dual_a15_mmio_write,
+    .endianness = DEVICE_LITTLE_ENDIAN,
+    .valid.min_access_size = 1,
+    .valid.max_access_size = 8,
+};
+
+static uint64_t nikon_d850_dual_a15_status_read(void *opaque, hwaddr addr,
+                                                unsigned size)
+{
+    switch (addr) {
+    case 0x1c:
+    case 0x20:
+    case 0x24:
+    case 0x2c:
+    case 0x30:
+    case 0x34:
+        return 0x80000000u;
+    default:
+        return 0;
+    }
+}
+
+static const MemoryRegionOps nikon_d850_dual_a15_status_ops = {
+    .read = nikon_d850_dual_a15_status_read,
     .write = nikon_d850_dual_a15_mmio_write,
     .endianness = DEVICE_LITTLE_ENDIAN,
     .valid.min_access_size = 1,
@@ -3587,7 +3619,7 @@ static void nikon_d850_mcore_init(MachineState *machine)
             memory_region_add_subregion(get_system_memory(), 0x9e001000,
                                         &s->a15_mmio2);
             memory_region_init_io(&s->a15_mmio3, NULL,
-                                  &nikon_d850_dual_a15_mmio_ops, s,
+                                  &nikon_d850_dual_a15_status_ops, s,
                                   "mcore.a15mmio3", 0x1000);
             memory_region_add_subregion(get_system_memory(), 0x94300000,
                                         &s->a15_mmio3);
@@ -3611,6 +3643,26 @@ static void nikon_d850_mcore_init(MachineState *machine)
                                      0, 0x100000);
             memory_region_add_subregion(get_system_memory(), 0x51300000,
                                         &s->a15_timer_alias);
+            memory_region_init_alias(&s->a15_mmio_id1, NULL, "mcore.a15id1",
+                                     &s->a15_mmio, 0, 0x1000);
+            memory_region_add_subregion(get_system_memory(), 0x512d0000,
+                                        &s->a15_mmio_id1);
+            memory_region_init_alias(&s->a15_mmio_id2, NULL, "mcore.a15id2",
+                                     &s->a15_mmio2, 0, 0x1000);
+            memory_region_add_subregion(get_system_memory(), 0x5e001000,
+                                        &s->a15_mmio_id2);
+            memory_region_init_alias(&s->a15_mmio_id3, NULL, "mcore.a15id3",
+                                     &s->a15_mmio3, 0, 0x1000);
+            memory_region_add_subregion(get_system_memory(), 0x54300000,
+                                        &s->a15_mmio_id3);
+            memory_region_init_alias(&s->a15_mmio_id4, NULL, "mcore.a15id4",
+                                     &s->a15_mmio4, 0, 0x200000);
+            memory_region_add_subregion(get_system_memory(), 0x55000000,
+                                        &s->a15_mmio_id4);
+            memory_region_init_alias(&s->a15_mmio_id6, NULL, "mcore.a15id6",
+                                     &s->a15_mmio6, 0, 0x100000);
+            memory_region_add_subregion(get_system_memory(), 0x54000000,
+                                        &s->a15_mmio_id6);
             if (s->a15_bootrom) {
                 if (!g_file_get_contents(s->a15_bootrom, &rom, &romsize,
                                          &rerr)) {

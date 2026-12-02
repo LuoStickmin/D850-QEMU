@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.7.0 — 2026-12-02
+
+Fix the stale QEMU build; A-core now leaves the timer loop and reaches the
+`0x5430001C` status poll.
+
+- The overlay had failed to compile (`exec/address-spaces.h` missing); runs
+  were using an old binary.
+- Use `system/address-spaces.h`, add the MMIO write forward declaration.
+- With the real binary, `a15-timer` reads are hit and A-core advances to
+  `0x1037EB78` polling `0x5430001C` bit 31.
+- Added a status model returning `0x80000000` for the observed offsets; the
+  loop is still observed, so the next check is whether those reads hit.
+- Evidence: [evidence/dual-core-cosim.md](evidence/dual-core-cosim.md).
+
 ## 0.6.9 — 2026-12-02
 
 Add an identity alias for the A-core timer; it still does not hit.
