@@ -665,6 +665,43 @@ stock M-core 到 idle
 
 但必须明确：这是 **co-sim machine hook**，不是 stock 固件自己写的。
 
+## 下一层：monitor 是 Thumb T-Monitor 命令循环
+
+`0x400022F8` 起是 Thumb 代码：
+
+```text
+0x40002302  adr r0, #0x154      ; "\nTM> "
+0x40002304  bl 0x400021ee        ; print
+0x40002314  bl 0x40002104        ; read char
+0x40002324  cmp r5,#0xd / #0xa   ; enter
+0x4000232c  cmp r5,#8            ; backspace
+```
+
+bootrom 字符串：
+
+```text
+0x40002459  "\nTM> "
+0x40002461  "\nIllegal command."
+0x40002470  "\nExit system."
+```
+
+尝试通过 `-serial unix:...` 发送：
+
+```text
+Exit\r
+```
+
+结果没有离开 `0x40002302`，也没有出现：
+
+```text
+0x4002FE44 FirstLoad
+0x40004400 init_kernel
+```
+
+说明当前串口输入没有进到 monitor 的命令处理，或命令不是 `Exit`。
+下一步需要定位 monitor 的 UART 输入路径和命令表，而不是继续盲发字符串。
+
+
 
 
 

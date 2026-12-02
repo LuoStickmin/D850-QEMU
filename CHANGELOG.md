@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.1.1 — 2026-12-03
+
+Map the boot monitor's T-Monitor command loop; serial `Exit` does not leave it.
+
+- `0x400022F8` is Thumb code; the prompt is `"\nTM> "` at `0x40002459`,
+  with `"\nIllegal command."` and `"\nExit system."`.
+- Sending `Exit\r` over a unix serial socket does not leave `0x40002302`;
+  no `FirstLoad`/`init_kernel` appears.
+- Next: locate the UART input path and real command table.
+- Evidence: [evidence/dual-core-cosim.md](evidence/dual-core-cosim.md).
+
 ## 1.1.0 — 2026-12-02
 
 Stock A/M co-sim gets an explicit mailbox/doorbell observation hook.
