@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.8.1 — 2026-12-02
+
+A-core must stay secure; forcing SCR.NS=1 breaks early boot.
+
+- A-core state: CPSR `0x600000d7`, SCR=0, TTBR0_S `0x10389000`.
+- Setting `SCR.NS=1` causes an early Undefined Instruction at `0x177C4`.
+- Therefore `0x21100020` still needs correct secure address-space/descriptor
+  handling, not a simple non-secure switch.
+- Evidence: [evidence/dual-core-cosim.md](evidence/dual-core-cosim.md).
+
 ## 0.8.0 — 2026-12-02
 
 Stock M-core now initializes cleanly to idle; correct a1330 base is `0x20`.

@@ -3482,9 +3482,10 @@ static void nikon_d850_dual_a15_dump(void *opaque)
 
     fprintf(stderr, "a15-state: cpsr=%08x sctlr=%016" PRIx64
              " ttbr0_s=%016" PRIx64 " ttbr1_s=%016" PRIx64
-             " tcr=%016" PRIx64 "\n",
+             " tcr=%016" PRIx64 " scr=%016" PRIx64 "\n",
              env->uncached_cpsr, env->cp15.sctlr_el[1],
-             env->cp15.ttbr0_s, env->cp15.ttbr1_s, env->cp15.tcr_el[1]);
+             env->cp15.ttbr0_s, env->cp15.ttbr1_s, env->cp15.tcr_el[1],
+             env->cp15.scr_el3);
     fflush(stderr);
 }
 

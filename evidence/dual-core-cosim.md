@@ -299,6 +299,23 @@ CPU1 (M-core) exceptions = 0，M idle = 0xC05E
 CPU0 (A-core) 仍在 0x21100020 external abort
 ```
 
+A-core 当前状态：
+
+```text
+CPSR=0x600000d7 SVC
+SCR=0  -> secure
+TTBR0_S=0x10389000
+```
+
+尝试强行设置 `SCR.NS=1` 让 A-core 走 non-secure：
+
+```text
+早期就在 0x177C4 Undefined Instruction 崩掉
+```
+
+说明 A-core 早期必须 secure，不能简单改成 non-secure。  
+`0x21100020` 的 external abort 仍需正确的 secure 地址空间/descriptor 处理。
+
 
 ## stock A-core + stock M-core 尝试（2026-12-02）
 
