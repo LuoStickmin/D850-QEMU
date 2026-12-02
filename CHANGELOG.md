@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.7.1 — 2026-12-02
+
+A-core advances from `0x1037EB78` to `0x1037F1A0`.
+
+- The loop actually polls `0x5400101C` (`mmio6`), not `0x5430001C`; giving
+  `mmio6` the status model lets A-core leave it.
+- Next first failure was DFAR `0x51200014`; adding the `0x51200000` /
+  `0x91200000` page lets A-core continue to `0x1037F1A0`.
+- No CPU0 exception at the current point; still short of stage-2/monitor.
+- Evidence: [evidence/dual-core-cosim.md](evidence/dual-core-cosim.md).
+
 ## 0.7.0 — 2026-12-02
 
 Fix the stale QEMU build; A-core now leaves the timer loop and reaches the

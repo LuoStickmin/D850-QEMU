@@ -507,6 +507,30 @@ exec/address-spaces.h: No such file or directory
 已加 status 模型对 `0x1c/0x20/0x24/0x2c/0x30/0x34` 返回 `0x80000000`，
 但 A-core 仍在该循环，下一步要确认 status 读是否真的命中/被缓存。
 
+实际发现循环地址是：
+
+```text
+r3=0x54001000
+0x1037EB78  ldr r1,[r3,#0x1c] -> 0x5400101C
+```
+
+不是 `0x5430001C`。把 `mmio6`（`0x54000000`）改成 status 模型后，
+A-core 离开该循环，继续到：
+
+```text
+0x1037EC00
+DFAR 0x51200014
+```
+
+新增 `0x51200000`/PA `0x91200000` 页后，A-core 继续到：
+
+```text
+0x1037F1A0
+```
+
+当前没有 CPU0 exception，但还没到 stage-2/monitor。
+
+
 
 
 

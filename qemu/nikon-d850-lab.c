@@ -3193,6 +3193,8 @@ typedef struct NikonD850McoreState {
     MemoryRegion a15_mmio_id3;
     MemoryRegion a15_mmio_id4;
     MemoryRegion a15_mmio_id6;
+    MemoryRegion a15_mmio8;
+    MemoryRegion a15_mmio_id8;
     MemoryRegion mbox_a;        /* sysmem alias of mbox at 0x900F0000       */
     ARMCPU *a15;
     char *a15_path;
@@ -3436,6 +3438,9 @@ static const MemoryRegionOps nikon_d850_dual_a15_mmio_ops = {
 static uint64_t nikon_d850_dual_a15_status_read(void *opaque, hwaddr addr,
                                                 unsigned size)
 {
+    qemu_log_mask(LOG_GUEST_ERROR,
+                  "a15-status: rd 0x%08" HWADDR_PRIx " size=%u\n",
+                  addr, size);
     switch (addr) {
     case 0x1c:
     case 0x20:
@@ -3445,7 +3450,7 @@ static uint64_t nikon_d850_dual_a15_status_read(void *opaque, hwaddr addr,
     case 0x34:
         return 0x80000000u;
     default:
-        return 0;
+        return 0x80000000u;
     }
 }
 
@@ -3629,7 +3634,7 @@ static void nikon_d850_mcore_init(MachineState *machine)
             memory_region_add_subregion(get_system_memory(), 0x95000000,
                                         &s->a15_mmio4);
             memory_region_init_io(&s->a15_mmio6, NULL,
-                                  &nikon_d850_dual_a15_mmio_ops, s,
+                                  &nikon_d850_dual_a15_status_ops, s,
                                   "mcore.a15mmio6", 0x100000);
             memory_region_add_subregion(get_system_memory(), 0x94000000,
                                         &s->a15_mmio6);
@@ -3663,6 +3668,15 @@ static void nikon_d850_mcore_init(MachineState *machine)
                                      &s->a15_mmio6, 0, 0x100000);
             memory_region_add_subregion(get_system_memory(), 0x54000000,
                                         &s->a15_mmio_id6);
+            memory_region_init_io(&s->a15_mmio8, NULL,
+                                  &nikon_d850_dual_a15_status_ops, s,
+                                  "mcore.a15mmio8", 0x1000);
+            memory_region_add_subregion(get_system_memory(), 0x91200000,
+                                        &s->a15_mmio8);
+            memory_region_init_alias(&s->a15_mmio_id8, NULL, "mcore.a15id8",
+                                     &s->a15_mmio8, 0, 0x1000);
+            memory_region_add_subregion(get_system_memory(), 0x51200000,
+                                        &s->a15_mmio_id8);
             if (s->a15_bootrom) {
                 if (!g_file_get_contents(s->a15_bootrom, &rom, &romsize,
                                          &rerr)) {
