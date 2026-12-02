@@ -3187,6 +3187,7 @@ typedef struct NikonD850McoreState {
     MemoryRegion a15_mmio5;     /* fifth observed A-core MMIO page          */
     MemoryRegion a15_mmio6;     /* sixth observed A-core MMIO page          */
     MemoryRegion a15_mmio7;     /* seventh observed A-core MMIO page        */
+    MemoryRegion a15_timer_alias; /* identity alias of the timer page       */
     MemoryRegion mbox_a;        /* sysmem alias of mbox at 0x900F0000       */
     ARMCPU *a15;
     char *a15_path;
@@ -3605,6 +3606,11 @@ static void nikon_d850_mcore_init(MachineState *machine)
                                   "mcore.a15mmio7", 0x100000);
             memory_region_add_subregion(get_system_memory(), 0x91300000,
                                         &s->a15_mmio7);
+            memory_region_init_alias(&s->a15_timer_alias, NULL,
+                                     "mcore.a15timer-id", &s->a15_mmio7,
+                                     0, 0x100000);
+            memory_region_add_subregion(get_system_memory(), 0x51300000,
+                                        &s->a15_timer_alias);
             if (s->a15_bootrom) {
                 if (!g_file_get_contents(s->a15_bootrom, &rom, &romsize,
                                          &rerr)) {

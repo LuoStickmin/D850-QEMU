@@ -445,6 +445,39 @@ A-core 当时在 **Thumb 状态**执行 `0x1035A4AA`，不是 ARM 状态的
 `0x1037EB18`。这说明它可能已经进了异常/异常返回路径，不能只按
 `0x1037EB18` 的 ARM 循环解释。
 
+## identity timer alias 尝试（2026-12-02）
+
+为了排除“MMU 开/关导致 VA/PA 不同”，又给 timer 加了 identity alias：
+
+```text
+0x51300000 -> alias of 0x91300000
+```
+
+同时保留：
+
+```text
+0x91300000 -> timer region
+```
+
+重跑后：
+
+```text
+a15-timer 日志：0 次
+A-core 仍停在 0x1037EB18
+```
+
+说明当前不是“少一个别名页”的问题；更可能是：
+
+- A-core 在这个点实际是 Thumb 状态，ARM 反汇编的 loop 不成立；
+- 或 PC 采样/循环点本身来自异常路径。
+
+下一步改为：
+
+1. 连续 QMP 采样 PC/PSR，确认是否 T=1；
+2. 按 Thumb 重新反汇编 `0x1037EB18`；
+3. 找真正写 timer/状态的路径。
+
+
 
 
 

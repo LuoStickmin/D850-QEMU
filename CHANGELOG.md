@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.6.9 — 2026-12-02
+
+Add an identity alias for the A-core timer; it still does not hit.
+
+- `0x51300000` aliases the timer region at `0x91300000`.
+- The timer read count remains zero and A-core still appears at
+  `0x1037EB18`.
+- QMP shows A-core in Thumb state at `0x1035A4AA`, so the ARM loop
+  disassembly may not describe the actual execution; next is repeated
+  PC/PSR sampling and Thumb re-disassembly.
+- Evidence: [evidence/dual-core-cosim.md](evidence/dual-core-cosim.md).
+
 ## 0.6.8 — 2026-12-02
 
 QMP snapshot shows A-core at `0x1035A4AA` in Thumb state (`PSR=0x600000f3`,
