@@ -3578,32 +3578,32 @@ static void nikon_d850_mcore_init(MachineState *machine)
             memory_region_init_io(&s->a15_mmio, NULL,
                                   &nikon_d850_dual_a15_mmio_ops, s,
                                   "mcore.a15mmio", 0x1000);
-            memory_region_add_subregion(get_system_memory(), 0x512d0000,
+            memory_region_add_subregion(get_system_memory(), 0x912d0000,
                                         &s->a15_mmio);
             memory_region_init_io(&s->a15_mmio2, NULL,
                                   &nikon_d850_dual_a15_mmio_ops, s,
                                   "mcore.a15mmio2", 0x1000);
-            memory_region_add_subregion(get_system_memory(), 0x5e001000,
+            memory_region_add_subregion(get_system_memory(), 0x9e001000,
                                         &s->a15_mmio2);
             memory_region_init_io(&s->a15_mmio3, NULL,
                                   &nikon_d850_dual_a15_mmio_ops, s,
                                   "mcore.a15mmio3", 0x1000);
-            memory_region_add_subregion(get_system_memory(), 0x54300000,
+            memory_region_add_subregion(get_system_memory(), 0x94300000,
                                         &s->a15_mmio3);
             memory_region_init_io(&s->a15_mmio4, NULL,
                                   &nikon_d850_dual_a15_mmio_ops, s,
                                   "mcore.a15mmio4", 0x200000);
-            memory_region_add_subregion(get_system_memory(), 0x55000000,
+            memory_region_add_subregion(get_system_memory(), 0x95000000,
                                         &s->a15_mmio4);
             memory_region_init_io(&s->a15_mmio6, NULL,
                                   &nikon_d850_dual_a15_mmio_ops, s,
                                   "mcore.a15mmio6", 0x100000);
-            memory_region_add_subregion(get_system_memory(), 0x54000000,
+            memory_region_add_subregion(get_system_memory(), 0x94000000,
                                         &s->a15_mmio6);
             memory_region_init_io(&s->a15_mmio7, NULL,
                                   &nikon_d850_dual_a15_timer_ops, s,
                                   "mcore.a15mmio7", 0x100000);
-            memory_region_add_subregion(get_system_memory(), 0x51300000,
+            memory_region_add_subregion(get_system_memory(), 0x91300000,
                                         &s->a15_mmio7);
             if (s->a15_bootrom) {
                 if (!g_file_get_contents(s->a15_bootrom, &rom, &romsize,
@@ -3651,9 +3651,9 @@ static void nikon_d850_mcore_init(MachineState *machine)
         }
         qemu_register_reset(nikon_d850_dual_a15_reset, s);
         {
-            QEMUTimer *dbg = timer_new_ms(QEMU_CLOCK_REALTIME,
+            QEMUTimer *dbg = timer_new_ms(QEMU_CLOCK_VIRTUAL,
                                           nikon_d850_dual_a15_dump, s);
-            timer_mod(dbg, qemu_clock_get_ms(QEMU_CLOCK_REALTIME) + 1000);
+            timer_mod(dbg, qemu_clock_get_ms(QEMU_CLOCK_VIRTUAL) + 1000);
         }
         info_report("nikon-d850-mcore: A15 CPU created (%s)",
                     s->a15_stock ? "stock" : "test");

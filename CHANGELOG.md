@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.6.7 — 2026-12-02
+
+Read A-core LPAE table: VA `0x40000000..0x7fffffff` maps to PA
+`0x80000000..0xbfffffff`.
+
+- QMP `xp 0x10389000` entry 1 = `0x80000701`; `0x51340000` therefore maps to
+  PA `0x91340000`, not identity.
+- Moved A-core MMIO pages to the PA window (`0x912d0000`, `0x9e001000`,
+  `0x94300000`, `0x95000000`, `0x94000000`, `0x91300000`).
+- A-core is still at `0x1037EB18` and the timer model is still not hit;
+  the next issue is the actual CPU/exception state at that point.
+- Evidence: [evidence/dual-core-cosim.md](evidence/dual-core-cosim.md).
+
 ## 0.6.6 — 2026-12-02
 
 Link the A15 CPU to system memory; timer still not hit.

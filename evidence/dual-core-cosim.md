@@ -393,4 +393,47 @@ acs->as = &address_space_memory;
 
 补的 1 秒 debug timer 没有稳定打印；下一步需要直接用 QMP/GDB 读 TTBR/SCTLR，或显式建 CPU AddressSpace。
 
+## A-core 页表实读（2026-12-02）
+
+QMP `xp` 读 `0x10389000`：
+
+```text
+10389000: 0x000000001038a003 0x0000000080000701
+10389010: 0x00000000c0000701 0x0000000100000701
+```
+
+这是 LPAE 一级表。关键 entry：
+
+```text
+index 1: 0x80000701
+```
+
+即：
+
+```text
+VA 0x40000000..0x7FFFFFFF -> PA 0x80000000..0xBFFFFFFF
+```
+
+所以 A-core 的 `0x51340000` 不是 identity map，而是：
+
+```text
+VA 0x51340000 -> PA 0x91340000
+```
+
+这解释了 timer 模型一直没命中原先的 `0x51300000`。  
+已把 A-core MMIO 页改到 PA：
+
+```text
+0x912D0000
+0x9E001000
+0x94300000
+0x95000000
+0x94000000
+0x91300000
+```
+
+改完后 A-core 仍未离开 `0x1037EB18`，且 timer 日志仍为 0。  
+说明还有第二个问题：A-core 在该点的实际 CPU state/异常状态，或访问没有走这张表。
+
+
 
