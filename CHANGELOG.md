@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.8.8 — 2026-12-02
+
+A-core machine already has the `0x21100000` model (`reset2110`).
+
+- `nikon-d850` maps `reset2110` at `0x21100000`, `bootstatus2` at
+  `0x51100000`, and `reg3000` at `0x30001000`.
+- The mcore machine lacks these semantics; the `0x21100020` abort is likely
+  not just a page-table/PA issue.
+- The reverse path should reuse the A-core machine's reset2110/bootstatus2.
+- Evidence: [evidence/dual-core-cosim.md](evidence/dual-core-cosim.md).
+
 ## 0.8.7 — 2026-12-02
 
 Record the A-core-machine + M4 CPU-count constraint.

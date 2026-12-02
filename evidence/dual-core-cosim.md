@@ -406,6 +406,27 @@ A-core machine 已经能到 monitor；先把 M4 作为子设备接进去，
 这比继续在 mcore machine 补属性更接近正解，但需要重构 A-core CPU
 创建路径。
 
+## A-core machine 已有 0x21100000 模型
+
+`nikon-d850` 自己已经有：
+
+```text
+reset2110  @ 0x21100000
+bootstatus2 @ 0x51100000
+reg3000 @ 0x30001000
+```
+
+其中 `reset2110` 就是处理 `0x21100020` 这一类 reset/display/clock
+轮询的。mcore machine 里没有这套模型，只有后来补的简化页。
+
+所以 `0x21100020` 的 external abort 很可能不是“页表没映射”，而是
+**mcore machine 缺少 A-core machine 的 reset2110/bootstatus2 语义**，
+再加上 secure/PA 路径差异。
+
+反向方案应直接复用 A-core machine 的 `reset2110`/`bootstatus2`，而不是
+继续在 mcore machine 里猜。
+
+
 
 
 
