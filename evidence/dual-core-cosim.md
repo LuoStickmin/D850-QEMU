@@ -466,6 +466,80 @@ A-core 目前到 `0x1037D040` 一带，仍未到 monitor。
 但这次是 **A-core machine 自己的 reset2110/bootstatus2/内存路径**，
 没有再出现 mcore machine 的 `0x21100020` external abort。
 
+## 突破：MIDR 必须是 0x000FC0F4（2026-12-02）
+
+之前一直用：
+
+```text
+midr=0x410FC0F4
+```
+
+A-core 的 MIDR gate：
+
+```text
+0x1037CC0C  mrc p15,0,r0,c0,c0,0
+0x1037CC10  and r1,r0,#0xf00000
+0x1037CC14  cmp r1,#0
+0x1037CC18  bne 0x1037D040   ; WFI
+```
+
+`0x410FC0F4` 的 implementer 非 0，直接跳到 `0x1037D040` WFI。  
+正确值是：
+
+```text
+midr=0x000FC0F4
+```
+
+验证：
+
+```text
+0x40028FF8  stage-2 出现
+0x40002302  monitor 出现
+```
+
+## 单 QEMU：A-core 到 monitor + M-core idle
+
+现在用：
+
+```sh
+-M nikon-d850,payload-base=0x10020000,bootrom=bootrom_seg3.bin,\
+   mcore-image=a1330_norm.bin,mbox=/dev/shm/d850-mbox
+-cpu cortex-a15 -smp 3
+-kernel b1330_131.bin
+```
+
+结果：
+
+```text
+CPU0 (A15): 到 0x40028FF8 -> 0x40002302 monitor
+CPU0 exception: 1 个 non-fatal data abort DFAR=0xC（原基线）
+CPU1 (A15): 0 exceptions
+CPU2 (M4): 0 exceptions，idle 0xC05E
+```
+
+这已经达到：
+
+```text
+stock A-core 到 stage-2/monitor
+stock M-core 稳定初始化
+同一 QEMU 进程
+```
+
+A-core machine 的 CPU 创建现在默认设置：
+
+```c
+midr = 0x000FC0F4
+```
+
+不再需要命令行 `midr=0x410FC0F4`。
+
+## 还没完成
+
+- stock 固件还没有读写自定义 mailbox；
+- 门铃/中断未接；
+- A/M 的真实跨核握手仍未验证。
+
+
 
 
 

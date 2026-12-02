@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.0.0 — 2026-12-02
+
+Stock A-core reaches stage-2/monitor with stock M-core idle in one QEMU
+process.
+
+- Critical MIDR correction: the A-core gate needs `midr=0x000FC0F4`, not
+  `0x410FC0F4`; the latter branches to the `0x1037D040` WFI loop.
+- A-core CPU creation now sets this MIDR by default.
+- Run `nikon-d850` with `mcore-image=a1330_norm.bin -smp 3` (2 A15 + M4):
+  - CPU0 A15 reaches `0x40028FF8` then monitor `0x40002302`;
+  - CPU1 A15 has 0 exceptions;
+  - CPU2 M4 has 0 exceptions and idles at `0xC05E`.
+- CPU0 still has the known single non-fatal data abort (`DFAR=0xC`).
+- Stock firmware does not yet use the custom mailbox/doorbell.
+- Evidence: [evidence/dual-core-cosim.md](evidence/dual-core-cosim.md).
+
 ## 0.9.0 — 2026-12-02
 
 Reverse path runs: `nikon-d850` with an embedded Cortex-M4 in one process.

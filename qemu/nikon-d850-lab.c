@@ -2253,7 +2253,7 @@ static void nikon_d850_init(MachineState *machine)
     uint64_t entry;
     uint64_t start;
     int i;
-    int a15_count = s->mcore_path ? 1 : machine->smp.cpus;
+    int a15_count = s->mcore_path ? 2 : machine->smp.cpus;
 
     if (!payload) {
         error_report("nikon-d850: a decrypted main payload is required; "
@@ -2744,6 +2744,8 @@ static void nikon_d850_init(MachineState *machine)
     for (i = 0; i < a15_count; i++) {
         Object *cpuobj = object_new(machine->cpu_type);
 
+        object_property_set_uint(cpuobj, "midr", 0x000FC0F4,
+                                 &error_fatal);
         qdev_realize(DEVICE(cpuobj), NULL, &error_fatal);
     }
 
@@ -2929,7 +2931,7 @@ static void nikon_d850_class_init(ObjectClass *oc, const void *data)
     mc->init = nikon_d850_init;
     mc->default_cpu_type = ARM_CPU_TYPE_NAME("cortex-a15");
     mc->valid_cpu_types = valid_cpu_types;
-    mc->max_cpus = 2;
+    mc->max_cpus = 3;
     mc->min_cpus = 1;
     mc->default_ram_size = 128 * MiB;
     mc->default_ram_id = "nikon-d850.ram";
@@ -4153,5 +4155,6 @@ static void d850_add_mcore(NikonD850MachineState *s)
     info_report("nikon-d850: embedded M4 '%s' (%" PRIu64 " bytes)",
                 s->mcore_path, (uint64_t)s->mcore_size);
 }
+
 
 
