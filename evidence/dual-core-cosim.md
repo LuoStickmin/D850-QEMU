@@ -581,6 +581,31 @@ CPU2 exceptions：0
 即 stock 固件没有写自定义 mailbox。  
 所以双核运行链路已经成立，但 stock mailbox/门铃协议仍未接上。
 
+## stock 运行期间 mailbox 保持全零
+
+在同一 QEMU 进程里跑 stock A-core + stock M-core 3 秒：
+
+```text
+CPU0: monitor
+CPU2: idle 0xC05E
+mailbox: 全零
+```
+
+没有观察到 stock 固件写：
+
+```text
+0x900F0000
+0x30000000
+```
+
+说明当前自定义 mailbox **不是 stock 启动路径的一部分**。  
+要完成“stock 真实 mailbox/门铃”，必须：
+
+1. 找到 stock 固件真实的共享地址/门铃；
+2. 或给 stock 固件加一个最小 hook（明确标注不是原生）；
+3. 再用 A/M 两侧固件路径验证。
+
+
 
 
 

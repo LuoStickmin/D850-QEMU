@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0.3 — 2026-12-02
+
+Stock A/M run leaves the custom mailbox zero.
+
+- A-core monitor and M-core idle are reached in one process, but neither stock
+  firmware writes `0x900F0000` or `0x30000000`.
+- The custom mailbox is not part of the observed stock boot path.
+- Next: find the real shared address/doorbell or add an explicitly marked
+  minimal stock hook.
+- Evidence: [evidence/dual-core-cosim.md](evidence/dual-core-cosim.md).
+
 ## 1.0.2 — 2026-12-02
 
 Final stock A/M verification in one QEMU process.
