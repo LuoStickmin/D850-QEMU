@@ -385,6 +385,28 @@ walk/属性问题。
 A-core machine 已经能到 monitor；先把 M4 作为子设备接进去，
 再处理 CPU 数量/TCG context 和共享页。
 
+## 反向方案的硬约束（2026-12-02）
+
+在 A-core machine 里直接加一个 `ARMv7MState` 子设备，会额外创建
+一个 CPU context。当前 A-core machine 用 `arm_load_kernel` 按
+`machine->smp.cpus` 创建 A15：
+
+```text
+-smp 1 -> 1 A15 + M4 = 2 contexts，TCG max_ctxs=1
+-smp 2 -> 2 A15 + M4 = 3 contexts，TCG max_ctxs=2
+```
+
+所以不能只“加一个 M4 设备”；需要改成：
+
+1. 手动创建 1 个 A15（不走 `arm_load_kernel` 的 smp 循环）；
+2. 设置 `smp.cpus=2` 给 TCG 两个 context；
+3. 再创建 M4；
+4. 共享 mbox。
+
+这比继续在 mcore machine 补属性更接近正解，但需要重构 A-core CPU
+创建路径。
+
+
 
 
 

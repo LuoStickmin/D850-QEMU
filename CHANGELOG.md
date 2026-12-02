@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.8.7 — 2026-12-02
+
+Record the A-core-machine + M4 CPU-count constraint.
+
+- `arm_load_kernel` creates A15s from `machine->smp.cpus`; adding an
+  `ARMv7MState` creates one more context.
+- `-smp 1` -> 1 A15 + M4 but TCG max_ctxs=1; `-smp 2` -> 2 A15 + M4 but
+  max_ctxs=2.
+- The reverse path needs manual A15 creation + `smp.cpus=2` for TCG, then M4.
+- Evidence: [evidence/dual-core-cosim.md](evidence/dual-core-cosim.md).
+
 ## 0.8.6 — 2026-12-02
 
 QOM `has_el3`/`secure-memory` settings do not change the A-core abort.
