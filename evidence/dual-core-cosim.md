@@ -373,3 +373,24 @@ a15-timer 日志：0 次
 3. 把 timer 放到真实 PA；
 4. 再看 A-core 是否离开轮询。
 
+## A15 地址空间检查（2026-12-02）
+
+QMP `info mtree` 显示：
+
+```text
+address-space: cpu-memory-0
+（空）
+```
+
+A15 用 `cpu_create` 创建后，`cpu-memory-0` 没有 system 映射。  
+已设置：
+
+```c
+acs->as = &address_space_memory;
+```
+
+但 A-core 仍停在 `0x1037EB18`，timer 读仍未命中，说明仅改 `CPUState.as` 不够，或 MMU 已把该 VA 映射到别处。
+
+补的 1 秒 debug timer 没有稳定打印；下一步需要直接用 QMP/GDB 读 TTBR/SCTLR，或显式建 CPU AddressSpace。
+
+

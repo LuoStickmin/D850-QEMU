@@ -43,6 +43,7 @@
 
 #include "chardev/char-fe.h"
 #include "exec/cpu-common.h"
+#include "exec/address-spaces.h"
 #include "hw/arm/armv7m.h"
 #include "hw/arm/machines-qom.h"
 #include "hw/core/boards.h"
@@ -3423,6 +3424,19 @@ static const MemoryRegionOps nikon_d850_dual_a15_mmio_ops = {
     .valid.max_access_size = 8,
 };
 
+static void nikon_d850_dual_a15_dump(void *opaque)
+{
+    NikonD850McoreState *s = opaque;
+    CPUARMState *env = &s->a15->env;
+
+    fprintf(stderr, "a15-state: cpsr=%08x sctlr=%016" PRIx64
+             " ttbr0_s=%016" PRIx64 " ttbr1_s=%016" PRIx64
+             " tcr=%016" PRIx64 "\n",
+             env->uncached_cpsr, env->cp15.sctlr_el[1],
+             env->cp15.ttbr0_s, env->cp15.ttbr1_s, env->cp15.tcr_el[1]);
+    fflush(stderr);
+}
+
 static void nikon_d850_dual_a15_reset(void *opaque)
 {
     NikonD850McoreState *s = opaque;
@@ -3632,9 +3646,15 @@ static void nikon_d850_mcore_init(MachineState *machine)
             object_property_set_uint(OBJECT(acs), "midr", 0x410FC0F4,
                                      &error_fatal);
             qdev_realize(DEVICE(acs), NULL, &error_fatal);
+            acs->as = &address_space_memory;
             s->a15 = ARM_CPU(acs);
         }
         qemu_register_reset(nikon_d850_dual_a15_reset, s);
+        {
+            QEMUTimer *dbg = timer_new_ms(QEMU_CLOCK_REALTIME,
+                                          nikon_d850_dual_a15_dump, s);
+            timer_mod(dbg, qemu_clock_get_ms(QEMU_CLOCK_REALTIME) + 1000);
+        }
         info_report("nikon-d850-mcore: A15 CPU created (%s)",
                     s->a15_stock ? "stock" : "test");
         g_free(adata);

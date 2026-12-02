@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.6.6 — 2026-12-02
+
+Link the A15 CPU to system memory; timer still not hit.
+
+- QMP `info mtree` showed `cpu-memory-0` empty for the manually created A15.
+- Set `CPUState.as = &address_space_memory` after realize; A-core still polls
+  `0x51340008`, and the timer model is not reached.
+- Next: read TTBR/SCTLR or create an explicit CPU AddressSpace.
+- Evidence: [evidence/dual-core-cosim.md](evidence/dual-core-cosim.md).
+
 ## 0.6.5 — 2026-12-02
 
 Record the Z9-style direction and the current A-core timer blocker.
