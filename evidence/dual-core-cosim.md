@@ -667,6 +667,22 @@ memory_region_init_ram(&s->a15_mmio9, ..., 0x1000, ...)
 所以不是“IO region 的 access size/attributes”问题，而是更早的
 页表权限/secure 地址空间或 fault 类型。
 
+进一步看 faulting instruction：
+
+```text
+0x1037F32C  ldr r0,[pc,#0x468]   ; 0x21100000
+0x1037F330  mov r1,#0x80000000
+0x1037F334  str r1,[r0,#0x20]    ; 0x21100020
+```
+
+是普通 32-bit store，不是 exclusive/atomic。
+
+DFSR=0xa10 的 FS=0x10，对应 **synchronous external abort**，
+不是 translation/permission/access-flag fault。  
+所以页表已经翻译成功，问题在 descriptor 的 memory type/secure/属性，
+或 QEMU 对该 descriptor 的外部 abort 处理。
+
+
 
 
 

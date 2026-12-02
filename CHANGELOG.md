@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.7.9 — 2026-12-02
+
+The fault is a synchronous external abort on a normal 32-bit store.
+
+- Faulting instruction: `str r1,[r0,#0x20]` at `0x1037F334`, `r0=0x21100000`.
+- DFSR `0xa10` has FS `0x10` (synchronous external abort), not a
+  translation/permission/access-flag fault.
+- Translation succeeds; the remaining issue is descriptor memory
+  type/secure/attribute handling.
+- Evidence: [evidence/dual-core-cosim.md](evidence/dual-core-cosim.md).
+
 ## 0.7.8 — 2026-12-02
 
 Replacing `0x51000000` with RAM does not change the `0x21100020` data abort.
