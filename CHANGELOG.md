@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0.4 — 2026-12-02
+
+Conclude that stock firmware has no native custom-mailbox access.
+
+- A-core monitor and M-core idle are reached, but neither accesses
+  `0x900F0000`, `0x30000000`, or `0x21100000`.
+- No consistent cross-core shared write is observed.
+- Any further mailbox work must be an explicitly marked stock hook, separated
+  from native results.
+- Evidence: [evidence/dual-core-cosim.md](evidence/dual-core-cosim.md).
+
 ## 1.0.3 — 2026-12-02
 
 Stock A/M run leaves the custom mailbox zero.
