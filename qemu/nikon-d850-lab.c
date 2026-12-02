@@ -3202,6 +3202,7 @@ typedef struct NikonD850McoreState {
     MemoryRegion a15_aux;       /* A-core boot auxiliary RAM at 0x30000000 */
     MemoryRegion a15_aux2;      /* A-core boot auxiliary RAM at 0x21000000 */
     MemoryRegion a15_aux3;      /* A-core boot auxiliary RAM at 0x21100000 */
+    MemoryRegion a15_pt_ns;     /* forced NS page-table entry for 0x21100000 */
     MemoryRegion mbox_a;        /* sysmem alias of mbox at 0x900F0000       */
     ARMCPU *a15;
     char *a15_path;
@@ -3511,6 +3512,25 @@ static const MemoryRegionOps nikon_d850_dual_a15_bootarg_ops = {
     .write = nikon_d850_dual_a15_bootarg_write,
     .endianness = DEVICE_LITTLE_ENDIAN,
     .valid.min_access_size = 1,
+    .valid.max_access_size = 8,
+};
+
+static uint64_t nikon_d850_dual_a15_ptns_read(void *opaque, hwaddr addr,
+                                              unsigned size)
+{
+    return 0x0040000051000429ULL;
+}
+
+static void nikon_d850_dual_a15_ptns_write(void *opaque, hwaddr addr,
+                                           uint64_t value, unsigned size)
+{
+}
+
+static const MemoryRegionOps nikon_d850_dual_a15_ptns_ops = {
+    .read = nikon_d850_dual_a15_ptns_read,
+    .write = nikon_d850_dual_a15_ptns_write,
+    .endianness = DEVICE_LITTLE_ENDIAN,
+    .valid.min_access_size = 8,
     .valid.max_access_size = 8,
 };
 

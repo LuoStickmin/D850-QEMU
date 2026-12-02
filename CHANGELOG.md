@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.7.11 — 2026-12-02
+
+Forcing the `0x1038a840` page-table entry to NS=1 has no effect.
+
+- A temporary 8-byte overlay returned `0x0040000051000429`.
+- The same external abort (`DFSR 0xa10`, `DFAR 0x21100020`) remains; the
+  overlay was removed.
+- The page-table read is not using that system-memory overlay, or the abort
+  is not decided by NS alone.
+- Evidence: [evidence/dual-core-cosim.md](evidence/dual-core-cosim.md).
+
 ## 0.7.10 — 2026-12-02
 
 Secure-AS alias attempt does not work.

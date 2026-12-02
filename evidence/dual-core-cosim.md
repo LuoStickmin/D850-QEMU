@@ -691,6 +691,16 @@ cpu_address_space_init(acs, 1, "a15-secure", get_system_memory());
 结果 QEMU 创建 CPU 后不再产生 A-core translation/log，已回退。  
 说明当前不能靠简单把 system memory 再塞进 AS1 解决。
 
+又尝试在 `0x1038a840` 放一个 8 字节 overlay，强制页表项为：
+
+```text
+0x0040000051000429  (NS=1)
+```
+
+结果 fault 完全不变，说明这个页表读取没有走该 overlay，或外部 abort
+不是 NS 位单独决定的。overlay 已移除。
+
+
 
 
 
