@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.7.6 — 2026-12-02
+
+A-core `0x21100000` has no level-1 mapping; aux RAM alone cannot help.
+
+- Read `0x10389840` (index `0x211` for VA `0x21100000`): zero.
+- The fault is therefore a missing guest page-table entry, not a QEMU
+  MemoryRegion gap.
+- Next: add/patch the page-table entry or switch to the A-core machine's full
+  page-table fixture.
+- Evidence: [evidence/dual-core-cosim.md](evidence/dual-core-cosim.md).
+
 ## 0.7.5 — 2026-12-02
 
 `0x21100020` still aborts; the level-2 table is not a simple identity map.
