@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0.1 — 2026-12-02
+
+Verify the A-core-machine mailbox alias from the embedded M4.
+
+- Prefill `0x900F0000` with `DERM`; boot `mcore-image=m_ack.bin`.
+- M4 sees byte 0 and writes `ACKM` at `0x30000008`; the shared file shows
+  `DERM....ACKM`.
+- This proves the A-core mbox and M4 alias are one host page, but stock
+  firmware still does not use it.
+- Evidence: [evidence/dual-core-cosim.md](evidence/dual-core-cosim.md).
+
 ## 1.0.0 — 2026-12-02
 
 Stock A-core reaches stage-2/monitor with stock M-core idle in one QEMU

@@ -539,6 +539,27 @@ midr = 0x000FC0F4
 - 门铃/中断未接；
 - A/M 的真实跨核握手仍未验证。
 
+## A-core machine 的 mailbox alias 已验证
+
+在 A-core machine 的 M4 子设备上跑测试 payload：
+
+```text
+预填 0x900F0000 = "DERM"
+mcore-image = m_ack.bin
+```
+
+结果共享文件：
+
+```text
+4445524d 00000000 41434b4d
+DERM     ....     ACKM
+```
+
+说明 A-core 的 `mbox` 与 M4 的 `0x30000000` alias 确实是同一个 host 页。
+
+但这仍是测试 payload；stock A/M 固件还没有使用这个 mailbox。
+
+
 
 
 
