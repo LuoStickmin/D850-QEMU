@@ -32,6 +32,7 @@
 | [a1330-extract.md](a1330-extract.md) | **a1330 提取与 M-core 硬件初始化（2026-12-01）** | 模块范围 `0xB0..0x1000B2`；reset `0xC20D`；`0xC2CE` 写 `0x04200F40`；无 T-Kernel 字符串 |
 | [dual-core-hypothesis.md](dual-core-hypothesis.md) / [.en](dual-core-hypothesis.en.md) | **双核同时运行猜想（2026-12-01，未验证）** | A/M 可能互相等待；UART 更像日志，握手更可能是共享内存/门铃；先双进程 co-sim，再单 QEMU A15+M4 |
 | [dual-core-cosim.md](dual-core-cosim.md) | **双进程共享内存 mailbox（2026-12-01）** | A `0x900F0000` / M `0x30000000` 映射同一 host 文件；双向 loader 写入可见；guest 协议/单机异构未做 |
+| [z9-method.md](z9-method.md) / [.en](z9-method.en.md) | **新方向：Z9 式 first-failure（2026-12-02）** | 原始 entry、首未知 MMIO 停止、peer/断点；A-core 停在 0x1037EB18 等 timer；下一步 TTBR/VA→PA |
 | [assisted-gui.md](assisted-gui.md) | assisted 冷调用 GUI 路线 | APPMENU 是状态 handler；LCD init `0x1033A3F4` 可调用；无 framebuffer |
 
 `lpae-table.bin` 是 `--e5-tables` 写入的 8 KiB 夹具（两张 4 项 LPAE level-1 表），

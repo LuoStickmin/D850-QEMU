@@ -3172,6 +3172,25 @@ typedef struct NikonD850McoreState {
     MemoryRegion scb;           /* BE8-visible CPACR/VTOR shim            */
     MemoryRegion mbox;          /* optional shared-file mailbox (co-sim)  */
     char *mbox_path;
+    MemoryRegion a15ram;        /* optional A15 test payload at 0x10020000 */
+    MemoryRegion a15_low;       /* A-core vectors/globals at 0x0            */
+    MemoryRegion a15_flash;     /* stock A-core payload at 0x10000000       */
+    MemoryRegion a15_rom;       /* stock bootrom at 0x40000000              */
+    MemoryRegion a15_dram;      /* stock A-core DRAM at 0x90000000          */
+    MemoryRegion a15_pt;        /* A-core page-table/framebuffer 0x80000000 */
+    MemoryRegion a15_bootarg;   /* 0x800E8000 bootarg/peer page             */
+    MemoryRegion a15_mmio;      /* first observed A-core MMIO page          */
+    MemoryRegion a15_mmio2;     /* second observed A-core MMIO page         */
+    MemoryRegion a15_mmio3;     /* third observed A-core MMIO page          */
+    MemoryRegion a15_mmio4;     /* fourth observed A-core MMIO page         */
+    MemoryRegion a15_mmio5;     /* fifth observed A-core MMIO page          */
+    MemoryRegion a15_mmio6;     /* sixth observed A-core MMIO page          */
+    MemoryRegion a15_mmio7;     /* seventh observed A-core MMIO page        */
+    MemoryRegion mbox_a;        /* sysmem alias of mbox at 0x900F0000       */
+    ARMCPU *a15;
+    char *a15_path;
+    char *a15_bootrom;
+    bool a15_stock;
     uint32_t scb_regs[0x100 / 4];
     uint8_t *image;
     uint8_t *flash_image;
@@ -3358,6 +3377,76 @@ static void nikon_d850_mcore_reset(void *opaque)
     arm_rebuild_hflags(env);
 }
 
+static uint64_t nikon_d850_dual_a15_mmio_read(void *opaque, hwaddr addr,
+                                              unsigned size)
+{
+    qemu_log_mask(LOG_GUEST_ERROR,
+                  "a15-mcore-mmio: rd 0x%08" HWADDR_PRIx " size=%u\n",
+                  addr, size);
+    return 0;
+}
+
+static uint64_t nikon_d850_dual_a15_timer_read(void *opaque, hwaddr addr,
+                                               unsigned size)
+{
+    if (addr == 0x40008 || addr == 0x51340008) {
+        uint64_t now = qemu_clock_get_ns(QEMU_CLOCK_REALTIME) / 1000;
+        qemu_log_mask(LOG_GUEST_ERROR, "a15-timer: rd 0x%08" HWADDR_PRIx
+                      " -> 0x%08" PRIx64 "\n", addr, now);
+        return (uint32_t)now;
+    }
+    return 0;
+}
+
+static const MemoryRegionOps nikon_d850_dual_a15_timer_ops = {
+    .read = nikon_d850_dual_a15_timer_read,
+    .write = nikon_d850_dual_a15_mmio_write,
+    .endianness = DEVICE_LITTLE_ENDIAN,
+    .valid.min_access_size = 1,
+    .valid.max_access_size = 8,
+};
+
+static void nikon_d850_dual_a15_mmio_write(void *opaque, hwaddr addr,
+                                           uint64_t value, unsigned size)
+{
+    qemu_log_mask(LOG_GUEST_ERROR,
+                  "a15-mcore-mmio: wr 0x%08" HWADDR_PRIx
+                  " size=%u value=0x%08" PRIx64 "\n",
+                  addr, size, value);
+}
+
+static const MemoryRegionOps nikon_d850_dual_a15_mmio_ops = {
+    .read = nikon_d850_dual_a15_mmio_read,
+    .write = nikon_d850_dual_a15_mmio_write,
+    .endianness = DEVICE_LITTLE_ENDIAN,
+    .valid.min_access_size = 1,
+    .valid.max_access_size = 8,
+};
+
+static void nikon_d850_dual_a15_reset(void *opaque)
+{
+    NikonD850McoreState *s = opaque;
+    CPUARMState *env;
+    if (!s->a15) {
+        return;
+    }
+    env = &s->a15->env;
+    if (s->a15_stock) {
+        env->regs[15] = 0x1037CBA8;
+        env->regs[13] = 0x97ffff00;
+        env->uncached_cpsr = 0x13 | CPSR_I | CPSR_F;
+        env->thumb = 0;
+        env->cp15.cpacr_el1 = 0x00F00000;
+        env->vfp.xregs[ARM_VFP_FPEXC] = 1 << 30;
+    } else {
+        env->regs[15] = 0x10020000;
+        env->regs[13] = 0x90000000;
+        env->uncached_cpsr = 0x13;
+        env->thumb = 0;
+    }
+    arm_rebuild_hflags(env);
+}
+
 static void nikon_d850_mcore_init(MachineState *machine)
 {
     NikonD850McoreState *s = NIKON_D850_MCORE(machine);
@@ -3425,6 +3514,132 @@ static void nikon_d850_mcore_init(MachineState *machine)
                     s->mbox_path);
     }
 
+    if (s->a15_path) {
+        gchar *adata = NULL;
+        gsize asize = 0;
+        GError *aerr = NULL;
+
+        if (!g_file_get_contents(s->a15_path, &adata, &asize, &aerr)) {
+            error_report("nikon-d850-mcore: cannot read a15 image '%s': %s",
+                         s->a15_path, aerr ? aerr->message : "unknown");
+            exit(1);
+        }
+        if (asize > 0x2000000) {
+            error_report("nikon-d850-mcore: a15 image too large");
+            exit(1);
+        }
+
+        if (s->a15_bootrom || asize > 0x10000) {
+            gchar *rom = NULL;
+            gsize romsize = 0;
+            GError *rerr = NULL;
+            uint8_t *p;
+
+            s->a15_stock = true;
+            memory_region_init_ram(&s->a15_low, NULL, "mcore.a15low",
+                                   0x200000, &error_fatal);
+            memory_region_add_subregion(get_system_memory(), 0,
+                                        &s->a15_low);
+            memory_region_init_ram(&s->a15_flash, NULL, "mcore.a15flash",
+                                   0x2000000, &error_fatal);
+            p = memory_region_get_ram_ptr(&s->a15_flash);
+            memcpy(p + 0x20000, adata, asize);
+            memory_region_add_subregion(get_system_memory(), 0x10000000,
+                                        &s->a15_flash);
+            memory_region_init_ram(&s->a15_dram, NULL, "mcore.a15dram",
+                                   0x8000000, &error_fatal);
+            memory_region_add_subregion(get_system_memory(), 0x90000000,
+                                        &s->a15_dram);
+            memory_region_init_ram(&s->a15_pt, NULL, "mcore.a15pt",
+                                   0x10000000, &error_fatal);
+            memory_region_add_subregion(get_system_memory(), 0x80000000,
+                                        &s->a15_pt);
+            memory_region_init_ram(&s->a15_bootarg, NULL, "mcore.a15bootarg",
+                                   0x1000, &error_fatal);
+            memory_region_add_subregion(get_system_memory(), 0x800E8000,
+                                        &s->a15_bootarg);
+            p = memory_region_get_ram_ptr(&s->a15_bootarg);
+            stl_le_p(p + 0x450, 0x40708000);
+            stl_le_p(p + 0x45c, 1);
+            memory_region_init_io(&s->a15_mmio, NULL,
+                                  &nikon_d850_dual_a15_mmio_ops, s,
+                                  "mcore.a15mmio", 0x1000);
+            memory_region_add_subregion(get_system_memory(), 0x512d0000,
+                                        &s->a15_mmio);
+            memory_region_init_io(&s->a15_mmio2, NULL,
+                                  &nikon_d850_dual_a15_mmio_ops, s,
+                                  "mcore.a15mmio2", 0x1000);
+            memory_region_add_subregion(get_system_memory(), 0x5e001000,
+                                        &s->a15_mmio2);
+            memory_region_init_io(&s->a15_mmio3, NULL,
+                                  &nikon_d850_dual_a15_mmio_ops, s,
+                                  "mcore.a15mmio3", 0x1000);
+            memory_region_add_subregion(get_system_memory(), 0x54300000,
+                                        &s->a15_mmio3);
+            memory_region_init_io(&s->a15_mmio4, NULL,
+                                  &nikon_d850_dual_a15_mmio_ops, s,
+                                  "mcore.a15mmio4", 0x200000);
+            memory_region_add_subregion(get_system_memory(), 0x55000000,
+                                        &s->a15_mmio4);
+            memory_region_init_io(&s->a15_mmio6, NULL,
+                                  &nikon_d850_dual_a15_mmio_ops, s,
+                                  "mcore.a15mmio6", 0x100000);
+            memory_region_add_subregion(get_system_memory(), 0x54000000,
+                                        &s->a15_mmio6);
+            memory_region_init_io(&s->a15_mmio7, NULL,
+                                  &nikon_d850_dual_a15_timer_ops, s,
+                                  "mcore.a15mmio7", 0x100000);
+            memory_region_add_subregion(get_system_memory(), 0x51300000,
+                                        &s->a15_mmio7);
+            if (s->a15_bootrom) {
+                if (!g_file_get_contents(s->a15_bootrom, &rom, &romsize,
+                                         &rerr)) {
+                    error_report("nikon-d850-mcore: cannot read bootrom '%s'",
+                                 s->a15_bootrom);
+                    exit(1);
+                }
+                if (romsize > 0x100000) {
+                    error_report("nikon-d850-mcore: bootrom too large");
+                    exit(1);
+                }
+                memory_region_init_ram(&s->a15_rom, NULL, "mcore.a15rom",
+                                       0x100000, &error_fatal);
+                memcpy(memory_region_get_ram_ptr(&s->a15_rom), rom, romsize);
+                memory_region_add_subregion(get_system_memory(), 0x40000000,
+                                            &s->a15_rom);
+                g_free(rom);
+            }
+            info_report("nikon-d850-mcore: stock A15 payload '%s' at 0x10020000",
+                        s->a15_path);
+        } else {
+            memory_region_init_ram(&s->a15ram, NULL, "mcore.a15ram",
+                                   0x10000, &error_fatal);
+            memcpy(memory_region_get_ram_ptr(&s->a15ram), adata, asize);
+            memory_region_add_subregion(get_system_memory(), 0x10020000,
+                                        &s->a15ram);
+            info_report("nikon-d850-mcore: A15 test payload '%s' at 0x10020000",
+                        s->a15_path);
+        }
+        if (s->mbox_path) {
+            memory_region_init_alias(&s->mbox_a, NULL,
+                                     "mcore.mbox-a", &s->mbox, 0, 0x1000);
+            memory_region_add_subregion(get_system_memory(), 0x900F0000,
+                                        &s->mbox_a);
+        }
+        {
+            CPUState *acs = CPU(object_new("cortex-a15-arm-cpu"));
+
+            object_property_set_uint(OBJECT(acs), "midr", 0x410FC0F4,
+                                     &error_fatal);
+            qdev_realize(DEVICE(acs), NULL, &error_fatal);
+            s->a15 = ARM_CPU(acs);
+        }
+        qemu_register_reset(nikon_d850_dual_a15_reset, s);
+        info_report("nikon-d850-mcore: A15 CPU created (%s)",
+                    s->a15_stock ? "stock" : "test");
+        g_free(adata);
+    }
+
     /* First two peripherals touched by the a1330 reset path. */
     mcore_add_regfile(s, 0x400F2000, 0x1000, "mcore.clk");
     mcore_add_regfile(s, 0x400F3000, 0x1000, "mcore.cmd");
@@ -3489,13 +3704,41 @@ static void nikon_d850_mcore_set_mbox(Object *obj, const char *value,
     s->mbox_path = g_strdup(value);
 }
 
+static char *nikon_d850_mcore_get_a15(Object *obj, Error **errp)
+{
+    return g_strdup(NIKON_D850_MCORE(obj)->a15_path);
+}
+
+static void nikon_d850_mcore_set_a15(Object *obj, const char *value,
+                                     Error **errp)
+{
+    NikonD850McoreState *s = NIKON_D850_MCORE(obj);
+
+    g_free(s->a15_path);
+    s->a15_path = g_strdup(value);
+}
+
+static char *nikon_d850_mcore_get_a15_bootrom(Object *obj, Error **errp)
+{
+    return g_strdup(NIKON_D850_MCORE(obj)->a15_bootrom);
+}
+
+static void nikon_d850_mcore_set_a15_bootrom(Object *obj, const char *value,
+                                             Error **errp)
+{
+    NikonD850McoreState *s = NIKON_D850_MCORE(obj);
+
+    g_free(s->a15_bootrom);
+    s->a15_bootrom = g_strdup(value);
+}
+
 static void nikon_d850_mcore_class_init(ObjectClass *oc, const void *data)
 {
     MachineClass *mc = MACHINE_CLASS(oc);
 
     mc->desc = "Nikon D850 M-core (Firmware A / a1330) validation prototype";
     mc->init = nikon_d850_mcore_init;
-    mc->max_cpus = 1;
+    mc->max_cpus = 2;
     mc->default_cpu_type = ARM_CPU_TYPE_NAME("cortex-m4");
 
     object_class_property_add_bool(oc, "strict",
@@ -3508,6 +3751,16 @@ static void nikon_d850_mcore_class_init(ObjectClass *oc, const void *data)
                                   nikon_d850_mcore_set_mbox);
     object_class_property_set_description(oc, "mbox",
         "Optional host file mapped as a 4 KiB shared mailbox at 0x30000000");
+    object_class_property_add_str(oc, "a15-image",
+                                  nikon_d850_mcore_get_a15,
+                                  nikon_d850_mcore_set_a15);
+    object_class_property_set_description(oc, "a15-image",
+        "Optional A-core test payload loaded at 0x10020000 in the same machine");
+    object_class_property_add_str(oc, "a15-bootrom",
+                                  nikon_d850_mcore_get_a15_bootrom,
+                                  nikon_d850_mcore_set_a15_bootrom);
+    object_class_property_set_description(oc, "a15-bootrom",
+        "Optional bootrom image for a stock A-core payload at 0x40000000");
 }
 
 static const TypeInfo nikon_d850_mcore_info = {

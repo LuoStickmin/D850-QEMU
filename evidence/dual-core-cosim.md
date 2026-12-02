@@ -60,8 +60,316 @@ M-core 镜像限制 1 MiB，所以测试用 `a1330_0131.bin` 截到 1,048,576 B�
 - 没有定义/实现 guest 侧 ready/cmd/ack 协议；
 - 没有单 QEMU 异构 A15+M4 machine scaffold。
 
-## 下一步
+## guest 侧测试（2026-12-02）
 
-1. 给 A/M 各加最小 guest 侧 mailbox 轮询代码或 MMIO 门铃；
-2. 观察 M-core 写 ready 后 A-core 是否离开 monitor；
-3. 再做单 QEMU 异构 machine。
+两个最小 guest stub 已经实际写入共享文件。
+
+### A-core
+
+ARM payload 在 `0x10020000`，写：
+
+```text
+0x900F0000 = 0x4D524544
+0x900F0004 = 0x4B43414D
+```
+
+运行：
+
+```text
+-M nikon-d850,...,bootrom=bootrom_seg3.bin,mbox=/dev/shm/d850-mbox
+-kernel a_arm.bin
+```
+
+文件：
+
+```text
+00000000: 4445524d 4d41434b
+```
+
+即 A-core guest 代码确实写了共享页。
+
+### M-core
+
+Thumb stub 在 `0x100`，用 `movs/lsls/adds/strb` 逐字节写：
+
+```text
+0x30000004 = 0x4D434B41  ("ACKM" 小端)
+```
+
+文件：
+
+```text
+00000004: 414b434d
+```
+
+即 M-core guest 代码也写了共享页。
+
+### 两个 stub 同时跑
+
+同一 `/dev/shm/d850-mbox`：
+
+```text
+A-core 写 offset 0/4
+M-core 写 offset 4
+```
+
+最终文件：
+
+```text
+00000000: 4445524d 4d41434b
+```
+
+说明两边确实共享同一 host 页；offset 4 被后写的 A-core 覆盖。
+
+## 结论
+
+```text
+host 共享页：✅
+loader 写：✅
+A-core guest 写：✅
+M-core guest 写：✅
+```
+
+还缺的是：
+
+- 正式的 ready/cmd/ack 协议；
+- 把 stub 接到 stock 固件路径；
+- 单 QEMU 异构 machine。
+
+## ready/ack 握手（2026-12-02）
+
+在同一个共享页上跑最小协议：
+
+```text
+A-core:
+  0x900F0000 = 0x4D524544   ("DERM" / ready)
+  0x900F0004 = 0x4B4F4441   ("ADOK" / done)
+
+M-core:
+  poll byte [0x30000000] == 0x44
+  then:
+  0x30000008 = 0x4D434B41   ("ACKM")
+```
+
+A 先写 ready/done，M 再运行：
+
+```text
+文件:
+00000000: 4445524d 41444f4b 41434b4d
+```
+
+结果：
+
+```text
+A ready/done 可见
+M 检测到 0x44，写回 ACKM
+```
+
+这证明：
+
+```text
+guest A -> mailbox -> guest M -> mailbox -> host 可见
+```
+
+协议已经不只是“各写各的”，而是 M 对 A 的 ready 做了响应。
+
+## 当前还剩
+
+- 没有接到 stock b1330/a1330 代码路径；
+- 没有门铃/中断；
+- 单 QEMU 异构目前只是测试 payload，不是 stock 固件。
+
+## 单 QEMU 异构：已跑通（2026-12-02）
+
+给 `nikon-d850-mcore` 加：
+
+```text
+a15-image=PATH
+```
+
+- A15 payload 载入 `0x10020000`；
+- mbox alias 映射到 A15 sysmem `0x900F0000`；
+- 创建 `cortex-a15` CPU；
+- M4 继续用 `-kernel`。
+
+必须加：
+
+```text
+-smp 2
+```
+
+否则 TCG 只给一个上下文，创建第二个 CPU 会触发：
+
+```text
+tcg_register_thread: assertion failed: (n < tcg_max_ctxs)
+```
+
+运行：
+
+```sh
+qemu-system-arm \
+  -M nikon-d850-mcore,mbox=/dev/shm/d850-mbox,a15-image=a_pollack.bin \
+  -cpu cortex-m4 -smp 2 -m 128M -display none -monitor none -serial null \
+  -no-reboot -nic none -kernel m_ack.bin
+```
+
+共享文件：
+
+```text
+00000000: 4445524d 41444f4b 41434b4d 434f4f4b  DERMADOKACKMCOOK
+```
+
+即：
+
+```text
+A-core: DERM / ADOK
+M-core: ACKM
+A-core 收到 ACK: COOK
+```
+
+## 结论
+
+```text
+双进程 A→M→A handshake：✅
+单 QEMU A15+M4 测试握手：✅
+stock b1330/a1330 接入：❌ 未做
+```
+
+## stock M-core + A15 test 同机（2026-12-02）
+
+为了验证单机不只是两个测试 stub，把 a1330 做成可启动的规范镜像：
+
+```text
+copy vector [0xD0..0x110] -> [0x00..0x40]
+reset = 0xC22D (Thumb entry 0xC22C)
+```
+
+同机启动：
+
+```text
+-M nikon-d850-mcore,mbox=...,a15-image=a_pollack.bin
+-cpu cortex-m4 -smp 2
+-kernel a1330_norm.bin
+```
+
+结果：
+
+- M-core 实际执行到 `0xC2D0` 一带的 stock 硬件初始化；
+- A15 test 仍写 `DERM/ADOK`；
+- M-core 不认识我们自定义的 mailbox，所以没有 `ACKM`。
+
+说明单机已经能同时承载 **stock M-core** 和 A15 test payload，  
+但 stock M-core 还没有接到共享 mailbox 协议。
+
+## stock A-core + stock M-core 尝试（2026-12-02）
+
+给 A15 加了 stock 模式：
+
+```text
+a15-image=b1330_131.bin
+a15-bootrom=bootrom_seg3.bin
+```
+
+映射：
+
+```text
+0x10000000  A-core flash (32 MiB, b1330 at +0x20000)
+0x40000000  bootrom (1 MiB)
+0x80000000  DRAM (128 MiB)
+0x800E8000  bootarg/peer page
+```
+
+A15 reset：
+
+```text
+PC=0x1037CBA8  SP=0x97ffff00
+```
+
+运行结果：
+
+- A15 CPU 创建成功；
+- 但 3 秒内没有到 `0x40002302` monitor；
+- log 里出现大量 M-core exception（CPU 1），不是稳定双核启动；
+- mailbox 仍全零。
+
+所以 **stock A-core + stock M-core 还没有打通**。
+
+## A15 MIDR 尝试（2026-12-02）
+
+给 A15 补上：
+
+```text
+midr=0x410FC0F4
+```
+
+方法是在 `qdev_realize` 前设置 CPU 的 `midr` property。
+
+结果：
+
+- A15 能执行到 `0x1037CC0C` 的 MIDR 检查；
+- 随后变成 Prefetch Abort，IFAR 正好落在 low RAM 映射末端：
+  - 64 KiB → `0x10000`
+  - 1 MiB → `0x100000`
+  - 2 MiB → `0x200000`
+- 没有到达 `0x40028FF8` 或 monitor `0x40002302`。
+
+这说明 MIDR 已设，但 A-core 的异常向量/low RAM 环境仍不对；  
+不是简单缺 MIDR 一个属性。
+
+## 当前状态
+
+```text
+单 QEMU 测试握手：✅
+stock M-core 同机：✅
+stock A-core 同机：❌
+```
+
+## A-core 迭代到 0x1037EB18（2026-12-02）
+
+修正 DRAM 映射后：
+
+```text
+0x90000000  A-core DRAM（128 MiB）
+0x80000000  A-core page-table/framebuffer alias
+```
+
+A-core 不再在 low RAM 末端 Prefetch Abort，改为逐个 first unknown MMIO：
+
+```text
+0x512D0000
+0x5E0014EC
+0x543001E4
+0x55061400
+0x55040400
+0x55020400
+0x54003000
+0x51340000
+```
+
+这些页已用最小 A-core MMIO 模型放行。
+
+现在 A-core 稳定停在：
+
+```text
+0x1037EB18  ldr r0,[r3,#8]   ; r3=0x51340000
+0x1037EB1C  sub r0,r0,r2
+0x1037EB20  cmp r0,#0x30
+0x1037EB24  ble 0x1037EB18
+```
+
+这是 A-core 在轮询 `0x51340008` 的 free-running counter。  
+我们加了 timer 模型，但 guest 读没有命中模型：
+
+```text
+a15-timer 日志：0 次
+```
+
+说明这里已经不是“缺寄存器”，而是 **MMU/页表把 0x51340000 映射到了别处**，或该地址在 guest 物理空间落点不对。
+
+下一步不是继续加 timer，而是：
+
+1. 确认 A-core 此时的 MMU/TTBR 状态；
+2. 查 0x51340000 的 VA→PA 映射；
+3. 把 timer 放到真实 PA；
+4. 再看 A-core 是否离开轮询。
+

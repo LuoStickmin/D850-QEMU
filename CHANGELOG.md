@@ -1,5 +1,126 @@
 # Changelog
 
+## 0.6.5 — 2026-12-02
+
+Record the Z9-style direction and the current A-core timer blocker.
+
+- D850 moves to original-entry + first-unknown-MMIO-stop + peer/breakpoint
+  methodology.
+- Stock A-core passes the low-RAM Prefetch Abort and sits at `0x1037EB18`
+  polling `0x51340008`.
+- Next focus: TTBR0/TTBR1, SCTLR.M, exception level, and the `0x51340000`
+  VA→PA mapping.
+- Pages: [evidence/z9-method.md](evidence/z9-method.md),
+  [evidence/z9-method.en.md](evidence/z9-method.en.md).
+
+## 0.6.4 — 2026-12-02 (local, not pushed)
+
+A-core advances through the first MMIO pages, then stops at the timer poll.
+
+- Correct DRAM mapping: `0x90000000` DRAM, `0x80000000` page-table alias.
+- First-unknown pages modeled at `0x512D0000`, `0x5E0014EC`,
+  `0x543001E4`, `0x550x0000`, `0x54003000`, `0x51340000`.
+- A-core now sits at `0x1037EB18`, polling `0x51340008`; no CPU0 exception.
+- The timer model is not hit (`a15-timer` count 0), so MMU/PA translation is
+  the next blocker, not another register.
+- Evidence: [evidence/dual-core-cosim.md](evidence/dual-core-cosim.md).
+
+## 0.6.3 — 2026-12-02 (local, not pushed)
+
+A15 MIDR is now set, but stock A-core still aborts.
+
+- Create A15 with `midr=0x410FC0F4` before realize.
+- A-core reaches the MIDR check at `0x1037CC0C`; then takes a Prefetch
+  Abort with IFAR at the end of the mapped low RAM (`0x10000`, `0x100000`,
+  `0x200000` as the region grows).
+- No `0x40028FF8`/monitor; stock A-core still needs the correct exception
+  vectors/low-RAM environment.
+- Evidence: [evidence/dual-core-cosim.md](evidence/dual-core-cosim.md).
+
+## 0.6.2 — 2026-12-02 (local, not pushed)
+
+Stock A-core + stock M-core single-machine attempt; not working yet.
+
+- Added A15 stock mode: b1330 flash at `0x10000000`, bootrom at
+  `0x40000000`, 128 MiB DRAM at `0x80000000`, bootarg/peer page at
+  `0x800E8000`, reset `0x1037CBA8`.
+- A15 CPU creation succeeds, but the run does not reach monitor
+  `0x40002302`; M-core CPU1 produces an exception storm; mailbox stays zero.
+- The A15+M4 test handshake remains the working single-machine result.
+- Evidence: [evidence/dual-core-cosim.md](evidence/dual-core-cosim.md).
+
+## 0.6.1 — 2026-12-02 (local, not pushed)
+
+Stock M-core runs alongside an A15 test payload in the same QEMU process.
+
+- Normalized a1330 for the M-core machine: vector copied to 0, reset entry
+  `0xC22D` (Thumb `0xC22C`).
+- `-M nikon-d850-mcore,...,a15-image=a_pollack.bin -smp 2 -kernel
+  a1330_norm.bin` runs stock M-core hardware init (`0xC2D0`) while the A15
+  test writes `DERM/ADOK`.
+- Stock M-core does not know the custom mailbox, so no `ACKM`.
+- Evidence: [evidence/dual-core-cosim.md](evidence/dual-core-cosim.md).
+
+## 0.6.0 — 2026-12-02
+
+Single QEMU heterogeneous A15+M4 test handshake works.
+
+- `nikon-d850-mcore` gains `a15-image=PATH`: an A-core payload at
+  `0x10020000`, an mbox alias at `0x900F0000`, and a `cortex-a15` CPU.
+- Requires `-smp 2`; otherwise TCG hits the `tcg_max_ctxs` assertion.
+- A→M→A result in one QEMU process:
+  `DERM ADOK ACKM COOK`.
+- This is still a test-payload handshake, not stock b1330/a1330 integration.
+- Evidence: [evidence/dual-core-cosim.md](evidence/dual-core-cosim.md).
+
+## 0.5.3 — 2026-12-02 (local, not pushed)
+
+Single-QEMU heterogeneous attempt blocked at A15 CPU creation.
+
+- Added `a15-image=PATH` to `nikon-d850-mcore`, mapping an A15 payload at
+  `0x10020000` and an mbox alias at `0x900F0000`.
+- The build succeeds, but creating the `cortex-a15` CPU fails with
+  `DEVICE: Object ... is not an instance of type device` (qdev.h:78).
+- The two-process A→M→A handshake remains working; the single machine does
+  not start yet.
+- Evidence: [evidence/dual-core-cosim.md](evidence/dual-core-cosim.md).
+
+## 0.5.2 — 2026-12-02 (local, not pushed)
+
+Minimal A→M ready/ack handshake over the shared mailbox.
+
+- A-core writes `0x4D524544` ("ready") at offset 0 and `0x4B4F4441`
+  ("done") at offset 4.
+- M-core polls byte 0 at `0x30000000` for `0x44`, then writes `0x4D434B41`
+  ("ACKM") at offset 8.
+- Resulting file: `4445524d 41444f4b 41434b4d`.
+- This is guest-to-guest, not yet stock firmware; A does not yet poll the ACK.
+- Evidence: [evidence/dual-core-cosim.md](evidence/dual-core-cosim.md).
+
+## 0.5.1 — 2026-12-02 (local, not pushed)
+
+Guest code writes the shared mailbox on both sides.
+
+- A-core ARM stub writes `0x900F0000/4`.
+- M-core Thumb stub writes `0x30000004` byte-by-byte.
+- Both write the same host file `/dev/shm/d850-mbox`; the values are visible.
+- A-core `mbox=` currently maps only in the bootrom path, so the test supplies
+  `bootrom_seg3.bin`.
+- Still missing: a real ready/cmd/ack protocol, stock-firmware hooks, and the
+  single-machine A15+M4 scaffold.
+- Evidence: [evidence/dual-core-cosim.md](evidence/dual-core-cosim.md).
+
+## 0.5.0 — 2026-12-02 (local, not pushed)
+
+a1330 is BE8; no existing cross-core fixed addresses.
+
+- Thumb instructions are little-endian, but a1330 literals/data are big-endian.
+- Correct peripheral literals: `0x400F2000/2004/3000`.
+- a1330 has no `0x400E8450`; b1330 has no `0x400F2000/3000`, so the two sides
+  do not reference each other's bootarg blocks.
+- Cross-core co-sim therefore needs an explicit mailbox/shared page.
+- Evidence updated in [evidence/a1330-extract.md](evidence/a1330-extract.md).
+
 ## 0.4.9 — 2026-12-01 (local, not pushed)
 
 Dual-process shared-file mailbox plumbing works.
