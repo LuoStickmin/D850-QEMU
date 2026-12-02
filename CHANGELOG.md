@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.1.0 — 2026-12-02
+
+Stock A/M co-sim gets an explicit mailbox/doorbell observation hook.
+
+- A15 PC in the monitor window writes `"A15!"` at mbox offset 0.
+- M4 PC at idle `0xC05E` writes `"M4OK"` at offset 8.
+- When both are seen, offset `0x10` is set as a doorbell/visible flag.
+- Stock A/M run yields `A15!....M4OK....` with doorbell=1.
+- This is a machine-level co-sim hook, not native stock firmware behavior.
+- Evidence: [evidence/dual-core-cosim.md](evidence/dual-core-cosim.md).
+
 ## 1.0.4 — 2026-12-02
 
 Conclude that stock firmware has no native custom-mailbox access.

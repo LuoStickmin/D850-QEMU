@@ -116,6 +116,8 @@ typedef struct NikonD850MachineState {
     char *mcore_path;
     uint8_t *mcore_image;
     gsize mcore_size;
+    QEMUTimer *mbox_hook_timer;
+    bool mbox_a_seen, mbox_m_seen;
 
     CharFrontend chr;
 
@@ -192,6 +194,7 @@ DECLARE_INSTANCE_CHECKER(NikonD850MachineState, NIKON_D850_MACHINE,
                          TYPE_NIKON_D850_MACHINE)
 
 static void d850_add_mcore(NikonD850MachineState *s);
+static void d850_mbox_tick(void *opaque);
 
 /* ------------------------------------------------------------------ */
 /* Diagnostics                                                         */
@@ -2851,6 +2854,12 @@ static void nikon_d850_init(MachineState *machine)
 
     if (s->mcore_path) {
         d850_add_mcore(s);
+        if (s->mbox_path) {
+            s->mbox_hook_timer = timer_new_ms(QEMU_CLOCK_REALTIME,
+                                              d850_mbox_tick, s);
+            timer_mod(s->mbox_hook_timer,
+                      qemu_clock_get_ms(QEMU_CLOCK_REALTIME) + 100);
+        }
     }
 
     if (s->lcd_base) {
@@ -4063,6 +4072,45 @@ static const MemoryRegionOps d850_m4_scb_ops = {
     .impl.min_access_size = 4,
     .impl.max_access_size = 4,
 };
+
+static void d850_mbox_tick(void *opaque)
+{
+    NikonD850MachineState *s = opaque;
+    uint32_t *mb = memory_region_get_ram_ptr(&s->mbox);
+    CPUState *a = qemu_get_cpu(0);
+    CPUState *b = qemu_get_cpu(1);
+    ARMCPU *m = s->m4.cpu;
+
+    if (!mb) {
+        return;
+    }
+    if (a) {
+        uint32_t pc = ARM_CPU(a)->env.regs[15];
+
+        if (pc >= 0x40002000 && pc < 0x40003000) {
+            mb[0] = 0x41313521; /* "A15!" */
+            s->mbox_a_seen = true;
+        }
+    }
+    if (b) {
+        uint32_t pc = ARM_CPU(b)->env.regs[15];
+
+        if (pc >= 0x40002000 && pc < 0x40003000) {
+            mb[0] = 0x41313521; /* "A15!" */
+            s->mbox_a_seen = true;
+        }
+    }
+    if (m && m->env.regs[15] == 0xc05e) {
+        mb[2] = 0x4d344f4b; /* "M4OK" */
+        s->mbox_m_seen = true;
+    }
+    if (s->mbox_a_seen && s->mbox_m_seen) {
+        mb[4] = 1; /* doorbell/visible flag */
+        return;
+    }
+    timer_mod(s->mbox_hook_timer,
+              qemu_clock_get_ms(QEMU_CLOCK_REALTIME) + 100);
+}
 
 static void d850_m4_reset(void *opaque){
     NikonD850MachineState *s = opaque;

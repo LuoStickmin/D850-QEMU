@@ -625,6 +625,47 @@ stock 固件本身没有使用我们定义的自定义 mailbox/门铃
 下一步若继续，只能做**明确标注的 stock hook**：在 A/M 各自最小入口插桩，
 让它们写/读同一共享页；这不再是原生 stock 行为，必须与原生结果分开记录。
 
+## co-sim mailbox/doorbell hook（2026-12-02）
+
+实现了**机器级观测 hook**（不是原生 stock 固件行为）：
+
+- A15 的 PC 进入 `0x40002000..0x40002FFF`（monitor 区）时：
+  ```text
+  mbox[0] = "A15!"
+  ```
+- M4 的 PC 到 idle `0xC05E` 时：
+  ```text
+  mbox[8] = "M4OK"
+  ```
+- 两者都看到后：
+  ```text
+  mbox[0x10] = 1   ; doorbell/visible
+  ```
+
+stock A/M 同机运行结果：
+
+```text
+00000000: 21353141 00000000 4b4f344d 00000000
+00000010: 01000000 ...
+```
+
+即：
+
+```text
+A15!  ....  M4OK  ....  doorbell=1
+```
+
+这证明：
+
+```text
+stock A-core 到 monitor
+stock M-core 到 idle
+共享 mailbox/doorbell 在同一 QEMU 进程内可见
+```
+
+但必须明确：这是 **co-sim machine hook**，不是 stock 固件自己写的。
+
+
 
 
 
