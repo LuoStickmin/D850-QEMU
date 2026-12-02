@@ -3201,6 +3201,7 @@ typedef struct NikonD850McoreState {
     MemoryRegion a15_mmio_id10;
     MemoryRegion a15_aux;       /* A-core boot auxiliary RAM at 0x30000000 */
     MemoryRegion a15_aux2;      /* A-core boot auxiliary RAM at 0x21000000 */
+    MemoryRegion a15_aux3;      /* A-core boot auxiliary RAM at 0x21100000 */
     MemoryRegion mbox_a;        /* sysmem alias of mbox at 0x900F0000       */
     ARMCPU *a15;
     char *a15_path;
@@ -3736,9 +3737,13 @@ static void nikon_d850_mcore_init(MachineState *machine)
             memory_region_add_subregion(get_system_memory(), 0x30000000,
                                         &s->a15_aux);
             memory_region_init_ram(&s->a15_aux2, NULL, "mcore.a15aux2",
-                                   0x1000000, &error_fatal);
+                                   0x100000, &error_fatal);
             memory_region_add_subregion(get_system_memory(), 0x21000000,
                                         &s->a15_aux2);
+            memory_region_init_ram(&s->a15_aux3, NULL, "mcore.a15aux3",
+                                   0x100000, &error_fatal);
+            memory_region_add_subregion(get_system_memory(), 0x21100000,
+                                        &s->a15_aux3);
             if (s->a15_bootrom) {
                 if (!g_file_get_contents(s->a15_bootrom, &rom, &romsize,
                                          &rerr)) {

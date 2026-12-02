@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.7.7 — 2026-12-02
+
+Decode the A-core LPAE entry at `0x1038a840`: `VA 0x21100000` maps to
+PA `0x51000000`.
+
+- Earlier "index 0x211 / no mapping" was a 1 MiB-section misread; the first
+  level index is 0, second level is 0x108.
+- `entry & 0x0000FFFFFFFFF000 = 0x51000000`; QEMU has `a15_mmio9` there,
+  yet the access still data-aborts (DFSR 0xa10).
+- So this is a descriptor attribute/permission/secure-AS issue, not a
+  missing PA region.
+- Evidence: [evidence/dual-core-cosim.md](evidence/dual-core-cosim.md).
+
 ## 0.7.6 — 2026-12-02
 
 A-core `0x21100000` has no level-1 mapping; aux RAM alone cannot help.
