@@ -109,6 +109,13 @@ typedef struct NikonD850MachineState {
     MemoryRegion reg5430;       /* 0x54300000 LCD/clock register file       */
     MemoryRegion mbox;          /* optional shared-file mailbox (co-sim)    */
     char *mbox_path;            /* host path mapped by both co-sim sides    */
+    ARMv7MState m4;             /* optional embedded M-core                 */
+    MemoryRegion m4board, m4flash, m4sram, m4mbox, m4clk, m4cmd, m4scb;
+    MemoryRegion m4probe;
+    uint32_t m4scb_regs[0x100 / 4];
+    char *mcore_path;
+    uint8_t *mcore_image;
+    gsize mcore_size;
 
     CharFrontend chr;
 
@@ -183,6 +190,8 @@ typedef struct NikonD850MachineState {
 
 DECLARE_INSTANCE_CHECKER(NikonD850MachineState, NIKON_D850_MACHINE,
                          TYPE_NIKON_D850_MACHINE)
+
+static void d850_add_mcore(NikonD850MachineState *s);
 
 /* ------------------------------------------------------------------ */
 /* Diagnostics                                                         */
@@ -1133,6 +1142,19 @@ static void nikon_d850_set_mbox(Object *obj, const char *value, Error **errp)
 
     g_free(s->mbox_path);
     s->mbox_path = g_strdup(value);
+}
+
+static char *nikon_d850_get_mcore(Object *obj, Error **errp)
+{
+    return g_strdup(NIKON_D850_MACHINE(obj)->mcore_path);
+}
+
+static void nikon_d850_set_mcore(Object *obj, const char *value, Error **errp)
+{
+    NikonD850MachineState *s = NIKON_D850_MACHINE(obj);
+
+    g_free(s->mcore_path);
+    s->mcore_path = g_strdup(value);
 }
 
 static char *nikon_d850_get_flash(Object *obj, Error **errp)
@@ -2231,6 +2253,7 @@ static void nikon_d850_init(MachineState *machine)
     uint64_t entry;
     uint64_t start;
     int i;
+    int a15_count = s->mcore_path ? 1 : machine->smp.cpus;
 
     if (!payload) {
         error_report("nikon-d850: a decrypted main payload is required; "
@@ -2718,7 +2741,7 @@ static void nikon_d850_init(MachineState *machine)
 
     /* CPUs.  The firmware is ARMv7-A Thumb-2 with VFP/NEON; Cortex-A9 is
      * the working hypothesis for EXPEED 4.  -cpu overrides it. */
-    for (i = 0; i < machine->smp.cpus; i++) {
+    for (i = 0; i < a15_count; i++) {
         Object *cpuobj = object_new(machine->cpu_type);
 
         qdev_realize(DEVICE(cpuobj), NULL, &error_fatal);
@@ -2729,38 +2752,38 @@ static void nikon_d850_init(MachineState *machine)
      * GIC at the same distributor/CPU-interface offsets instead. */
     if (!strcmp(machine->cpu_type, ARM_CPU_TYPE_NAME("cortex-a9"))) {
         mpcore = qdev_new(TYPE_A9MPCORE_PRIV);
-        qdev_prop_set_uint32(mpcore, "num-cpu", machine->smp.cpus);
+        qdev_prop_set_uint32(mpcore, "num-cpu", a15_count);
         qdev_prop_set_uint32(mpcore, "num-irq", D850_GIC_NUM_IRQ);
         busdev = SYS_BUS_DEVICE(mpcore);
         sysbus_realize_and_unref(busdev, &error_fatal);
         sysbus_mmio_map(busdev, 0, s->mpcore_base);
-        for (i = 0; i < machine->smp.cpus; i++) {
+        for (i = 0; i < a15_count; i++) {
             DeviceState *cpudev = DEVICE(qemu_get_cpu(i));
 
             sysbus_connect_irq(busdev, i,
                                qdev_get_gpio_in(cpudev, D850_CPU_IRQ));
-            sysbus_connect_irq(busdev, i + machine->smp.cpus,
+            sysbus_connect_irq(busdev, i + a15_count,
                                qdev_get_gpio_in(cpudev, D850_CPU_FIQ));
-            sysbus_connect_irq(busdev, i + 2 * machine->smp.cpus,
+            sysbus_connect_irq(busdev, i + 2 * a15_count,
                                qdev_get_gpio_in(cpudev, D850_CPU_VIRQ));
-            sysbus_connect_irq(busdev, i + 3 * machine->smp.cpus,
+            sysbus_connect_irq(busdev, i + 3 * a15_count,
                                qdev_get_gpio_in(cpudev, D850_CPU_VFIQ));
         }
     } else {
         DeviceState *gic = qdev_new(TYPE_ARM_GIC);
 
-        qdev_prop_set_uint32(gic, "num-cpu", machine->smp.cpus);
+        qdev_prop_set_uint32(gic, "num-cpu", a15_count);
         qdev_prop_set_uint32(gic, "num-irq", D850_GIC_NUM_IRQ);
         busdev = SYS_BUS_DEVICE(gic);
         sysbus_realize_and_unref(busdev, &error_fatal);
         sysbus_mmio_map(busdev, 0, s->mpcore_base + 0x1000);
         sysbus_mmio_map(busdev, 1, s->mpcore_base + 0x2000);
-        for (i = 0; i < machine->smp.cpus; i++) {
+        for (i = 0; i < a15_count; i++) {
             DeviceState *cpudev = DEVICE(qemu_get_cpu(i));
 
             sysbus_connect_irq(busdev, i,
                                qdev_get_gpio_in(cpudev, D850_CPU_IRQ));
-            sysbus_connect_irq(busdev, i + machine->smp.cpus,
+            sysbus_connect_irq(busdev, i + a15_count,
                                qdev_get_gpio_in(cpudev, D850_CPU_FIQ));
         }
     }
@@ -2788,7 +2811,7 @@ static void nikon_d850_init(MachineState *machine)
         start = D850_BOOT_STUB;
     }
 
-    for (i = 0; i < machine->smp.cpus; i++) {
+    for (i = 0; i < a15_count; i++) {
         CPUState *cs = qemu_get_cpu(i);
         ARMCPU *cpu = ARM_CPU(cs);
 
@@ -2824,6 +2847,10 @@ static void nikon_d850_init(MachineState *machine)
         }
     }
 
+    if (s->mcore_path) {
+        d850_add_mcore(s);
+    }
+
     if (s->lcd_base) {
         s->lcd_timer = timer_new_ms(QEMU_CLOCK_REALTIME, d850_lcd_tick, s);
         timer_mod(s->lcd_timer,
@@ -2837,7 +2864,7 @@ static void nikon_d850_init(MachineState *machine)
                 s->boot, payload, s->payload_base,
                 flash ? flash : "(none)",
                 start,
-                machine->ram_size / MiB, machine->smp.cpus,
+                machine->ram_size / MiB, a15_count,
                 s->strict ? ", strict" : "",
                 s->thumb_fix ? ", thumb-fix" : "",
                 s->vector_fix ? ", vector-fix" : "",
@@ -3043,6 +3070,11 @@ static void nikon_d850_class_init(ObjectClass *oc, const void *data)
                                   nikon_d850_set_mbox);
     object_class_property_set_description(oc, "mbox",
         "Optional host file mapped as a 4 KiB shared mailbox at 0x900F0000");
+    object_class_property_add_str(oc, "mcore-image",
+                                  nikon_d850_get_mcore,
+                                  nikon_d850_set_mcore);
+    object_class_property_set_description(oc, "mcore-image",
+        "Optional a1330 image for an embedded Cortex-M4 co-sim core");
     object_class_property_add_bool(oc, "bootrom-tables",
                                    nikon_d850_get_bootrom_tables,
                                    nikon_d850_set_bootrom_tables);
@@ -3965,3 +3997,161 @@ static void nikon_d850_mcore_register_types(void)
 }
 
 type_init(nikon_d850_mcore_register_types);
+
+static uint64_t d850_m4_probe_read(void *opaque, hwaddr addr, unsigned size)
+{
+    return 0;
+}
+
+static void d850_m4_probe_write(void *opaque, hwaddr addr, uint64_t value,
+                                unsigned size)
+{
+}
+
+static const MemoryRegionOps d850_m4_probe_ops = {
+    .read = d850_m4_probe_read,
+    .write = d850_m4_probe_write,
+    .endianness = DEVICE_LITTLE_ENDIAN,
+    .valid.min_access_size = 1,
+    .valid.max_access_size = 8,
+};
+
+static uint64_t d850_m4_scb_read(void *opaque, hwaddr addr, unsigned size)
+{
+    NikonD850MachineState *s = opaque;
+    CPUARMState *env = &s->m4.cpu->env;
+
+    switch (addr) {
+    case 0x08:
+        return env->v7m.vecbase[M_REG_NS];
+    case 0x88:
+        return env->v7m.cpacr[M_REG_NS];
+    default:
+        return (addr < sizeof(s->m4scb_regs)) ? s->m4scb_regs[addr / 4] : 0;
+    }
+}
+
+static void d850_m4_scb_write(void *opaque, hwaddr addr, uint64_t value,
+                              unsigned size)
+{
+    NikonD850MachineState *s = opaque;
+    CPUARMState *env = &s->m4.cpu->env;
+
+    switch (addr) {
+    case 0x08:
+        env->v7m.vecbase[M_REG_NS] = value & 0xffffff80u;
+        break;
+    case 0x88:
+        env->v7m.cpacr[M_REG_NS] = value & (0xfu << 20);
+        break;
+    default:
+        if (addr < sizeof(s->m4scb_regs)) {
+            s->m4scb_regs[addr / 4] = value;
+        }
+        break;
+    }
+}
+
+static const MemoryRegionOps d850_m4_scb_ops = {
+    .read = d850_m4_scb_read,
+    .write = d850_m4_scb_write,
+    .endianness = DEVICE_BIG_ENDIAN,
+    .valid.min_access_size = 4,
+    .valid.max_access_size = 4,
+    .impl.min_access_size = 4,
+    .impl.max_access_size = 4,
+};
+
+static void d850_m4_reset(void *opaque){
+    NikonD850MachineState *s = opaque;
+    CPUARMState *env;
+    uint32_t sp, pc;
+
+    if (!s->m4.cpu || s->mcore_size < 8) {
+        return;
+    }
+    env = &s->m4.cpu->env;
+    sp = ldl_be_p(s->mcore_image);
+    pc = ldl_be_p(s->mcore_image + 4);
+    env->regs[13] = sp & ~3u;
+    env->regs[15] = pc & ~1u;
+    env->thumb = 1;
+    env->regs[14] = 0xffffffff;
+    env->v7m.exception = 0;
+    env->v7m.vecbase[M_REG_NS] = 0;
+    env->v7m.control[M_REG_NS] = 0;
+    env->uncached_cpsr |= CPSR_E;
+    arm_rebuild_hflags(env);
+}
+
+static void d850_add_mcore(NikonD850MachineState *s)
+{
+    DeviceState *dev;
+    GError *err = NULL;
+    uint8_t *flash;
+    unsigned i;
+
+    if (!g_file_get_contents(s->mcore_path, (gchar **)&s->mcore_image,
+                             &s->mcore_size, &err)) {
+        error_report("nikon-d850: cannot read mcore image '%s': %s",
+                     s->mcore_path, err->message);
+        exit(1);
+    }
+    if (s->mcore_size < 8 || s->mcore_size > 1 * MiB) {
+        error_report("nikon-d850: mcore image must be 8..1 MiB");
+        exit(1);
+    }
+
+    memory_region_init(&s->m4board, OBJECT(s), "d850.m4board",
+                       0x100000000ULL);
+    memory_region_init_ram(&s->m4flash, NULL, "d850.m4flash",
+                           1 * MiB, &error_fatal);
+    memory_region_init_ram(&s->m4sram, NULL, "d850.m4sram",
+                           256 * KiB, &error_fatal);
+    flash = memory_region_get_ram_ptr(&s->m4flash);
+    memcpy(flash, s->mcore_image, s->mcore_size);
+    for (i = 0; i < 0x40 && i + 4 <= s->mcore_size; i += 4) {
+        stl_le_p(flash + i, ldl_be_p(s->mcore_image + i));
+    }
+    memory_region_add_subregion(&s->m4board, 0, &s->m4flash);
+    memory_region_add_subregion(&s->m4board, 0x20000000, &s->m4sram);
+    memory_region_init_ram(&s->m4clk, NULL, "d850.m4clk", 0x1000,
+                           &error_fatal);
+    memory_region_init_ram(&s->m4cmd, NULL, "d850.m4cmd", 0x1000,
+                           &error_fatal);
+    memory_region_add_subregion(&s->m4board, 0x400F2000, &s->m4clk);
+    memory_region_add_subregion(&s->m4board, 0x400F3000, &s->m4cmd);
+    memory_region_init_io(&s->m4scb, OBJECT(s), &d850_m4_scb_ops, s,
+                          "d850.m4scb", 0x100);
+    memory_region_init_io(&s->m4probe, OBJECT(s), &d850_m4_probe_ops, s,
+                          "d850.m4probe", 0x100000000ULL);
+    memory_region_add_subregion_overlap(&s->m4board, 0, &s->m4probe, -1000);
+    if (s->mbox_path) {
+        memory_region_init_alias(&s->m4mbox, OBJECT(s), "d850.m4mbox",
+                                 &s->mbox, 0, 0x1000);
+        memory_region_add_subregion(&s->m4board, 0x30000000, &s->m4mbox);
+    }
+
+    object_initialize_child(OBJECT(s), "m4", &s->m4, TYPE_ARMV7M);
+    dev = DEVICE(&s->m4);
+    qdev_prop_set_string(dev, "cpu-type", ARM_CPU_TYPE_NAME("cortex-m4"));
+    qdev_prop_set_uint32(dev, "num-irq", 96);
+    qdev_prop_set_bit(dev, "enable-bitband", true);
+    qdev_prop_set_bit(dev, "vfp", true);
+    object_property_set_link(OBJECT(&s->m4), "memory",
+                             OBJECT(&s->m4board), &error_fatal);
+    {
+        Clock *clk = clock_new(OBJECT(s), "d850.m4cpuclk");
+
+        clock_set_hz(clk, 100000000);
+        qdev_connect_clock_in(dev, "cpuclk", clk);
+    }
+    sysbus_realize(SYS_BUS_DEVICE(dev), &error_fatal);
+    memory_region_add_subregion_overlap(&s->m4.container, 0xE000ED00,
+                                        &s->m4scb, 1);
+    qemu_register_reset(d850_m4_reset, s);
+    info_report("nikon-d850: embedded M4 '%s' (%" PRIu64 " bytes)",
+                s->mcore_path, (uint64_t)s->mcore_size);
+}
+
+

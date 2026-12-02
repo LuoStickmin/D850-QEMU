@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.9.0 — 2026-12-02
+
+Reverse path runs: `nikon-d850` with an embedded Cortex-M4 in one process.
+
+- Add `mcore-image=PATH` to the A-core machine; one A15 + one M4 with
+  `-smp 2`.
+- The M4 child has flash/SRAM/clock/command/probe and a big-endian
+  VTOR/CPACR shim; it reaches idle `0xC05E` with zero exceptions.
+- A-core runs in the same process with zero exceptions, currently around
+  `0x1037D040`; it has not reached the monitor yet.
+- No `0x21100020` external abort on this path.
+- Evidence: [evidence/dual-core-cosim.md](evidence/dual-core-cosim.md).
+
 ## 0.8.8 — 2026-12-02
 
 A-core machine already has the `0x21100000` model (`reset2110`).

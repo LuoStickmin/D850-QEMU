@@ -426,6 +426,47 @@ reg3000 @ 0x30001000
 反向方案应直接复用 A-core machine 的 `reset2110`/`bootstatus2`，而不是
 继续在 mcore machine 里猜。
 
+## 反向方案已跑起来（2026-12-02）
+
+`nikon-d850` 新增：
+
+```text
+mcore-image=a1330_norm.bin
+```
+
+内部创建：
+
+```text
+ARMv7MState m4
+m4flash/m4sram/m4clk/m4cmd
+m4probe
+m4scb (big-endian VTOR/CPACR shim)
+mbox alias @ 0x30000000
+```
+
+启动：
+
+```sh
+-M nikon-d850,payload-base=0x10020000,bootrom=bootrom_seg3.bin,\
+   mcore-image=a1330_norm.bin,mbox=/dev/shm/d850-mbox
+-cpu cortex-a15 -smp 2
+-kernel b1330_131.bin
+```
+
+结果：
+
+```text
+A-core + M4 同一 QEMU 进程
+CPU0 exceptions = 0
+CPU1 exceptions = 0
+M-core 到达 idle 0xC05E
+```
+
+A-core 目前到 `0x1037D040` 一带，仍未到 monitor。
+但这次是 **A-core machine 自己的 reset2110/bootstatus2/内存路径**，
+没有再出现 mcore machine 的 `0x21100020` external abort。
+
+
 
 
 
