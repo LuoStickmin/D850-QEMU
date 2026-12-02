@@ -339,6 +339,16 @@ a15->secure_memory = get_system_memory();
 让 non-secure/secure AS 都继承 system memory。fault 仍然完全不变。  
 所以 `0x21100020` 不是简单 secure AS 根为空造成的。
 
+再设置：
+
+```c
+a15->has_el3 = true;
+```
+
+并保留 `secure_memory = get_system_memory()`。  
+fault 仍不变，`cpu-secure-memory-0` 在 QMP 里仍为空显示。
+
+
 
 
 

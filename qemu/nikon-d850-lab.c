@@ -3806,6 +3806,7 @@ static void nikon_d850_mcore_init(MachineState *machine)
 
             acs->memory = get_system_memory();
             a15->secure_memory = get_system_memory();
+            a15->has_el3 = true;
             object_property_set_uint(OBJECT(acs), "midr", 0x410FC0F4,
                                      &error_fatal);
             qdev_realize(DEVICE(acs), NULL, &error_fatal);

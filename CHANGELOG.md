@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.8.4 — 2026-12-02
+
+Enabling EL3/secure_memory does not change the `0x21100020` abort.
+
+- Set `a15->has_el3 = true` plus `secure_memory = get_system_memory()`.
+- Same external abort; `cpu-secure-memory-0` still displays empty in QMP.
+- A simple secure-AS/EL3 property fix is exhausted for this path.
+- Evidence: [evidence/dual-core-cosim.md](evidence/dual-core-cosim.md).
+
 ## 0.8.3 — 2026-12-02
 
 Populate both A15 `memory` and `secure_memory` roots; the abort is unchanged.
