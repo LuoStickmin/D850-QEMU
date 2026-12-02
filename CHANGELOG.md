@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.7.5 — 2026-12-02
+
+`0x21100020` still aborts; the level-2 table is not a simple identity map.
+
+- Read level-2 entries at `0x1038a840` (`0x0040000051000409`, ...), which do
+  not match a plain 2 MiB identity block.
+- Adding RAM at `0x21000000` alone is insufficient.
+- Next: follow the descriptor to the real next level/PA, or use the full
+  A-core page-table fixture.
+- Evidence: [evidence/dual-core-cosim.md](evidence/dual-core-cosim.md).
+
 ## 0.7.4 — 2026-12-02
 
 A-core passes the bootarg peer wait; next fault is `0x21100020`.
