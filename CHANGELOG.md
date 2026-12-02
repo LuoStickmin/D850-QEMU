@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.8 — 2026-12-02
+
+QMP snapshot shows A-core at `0x1035A4AA` in Thumb state (`PSR=0x600000f3`,
+T=1), not only at the ARM timer loop.
+
+- This suggests an exception/exception-return path, so the next step is the
+  actual CPU state/vector at that PC, not another timer register.
+- Evidence: [evidence/dual-core-cosim.md](evidence/dual-core-cosim.md).
+
 ## 0.6.7 — 2026-12-02
 
 Read A-core LPAE table: VA `0x40000000..0x7fffffff` maps to PA
