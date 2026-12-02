@@ -3519,7 +3519,7 @@ static const MemoryRegionOps nikon_d850_dual_a15_bootarg_ops = {
 static uint64_t nikon_d850_dual_a15_ptns_read(void *opaque, hwaddr addr,
                                               unsigned size)
 {
-    return 0x0040000051000429ULL;
+    return 0x51000701u;
 }
 
 static void nikon_d850_dual_a15_ptns_write(void *opaque, hwaddr addr,
@@ -3531,8 +3531,8 @@ static const MemoryRegionOps nikon_d850_dual_a15_ptns_ops = {
     .read = nikon_d850_dual_a15_ptns_read,
     .write = nikon_d850_dual_a15_ptns_write,
     .endianness = DEVICE_LITTLE_ENDIAN,
-    .valid.min_access_size = 8,
-    .valid.max_access_size = 8,
+    .valid.min_access_size = 4,
+    .valid.max_access_size = 4,
 };
 
 static void nikon_d850_dual_a15_reset(void *opaque)
@@ -3803,6 +3803,7 @@ static void nikon_d850_mcore_init(MachineState *machine)
         {
             CPUState *acs = CPU(object_new("cortex-a15-arm-cpu"));
 
+            acs->memory = get_system_memory();
             object_property_set_uint(OBJECT(acs), "midr", 0x410FC0F4,
                                      &error_fatal);
             qdev_realize(DEVICE(acs), NULL, &error_fatal);

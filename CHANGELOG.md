@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.8.2 — 2026-12-02
+
+A-core secure AS / page-table walk still does not see the system overlays.
+
+- Set `acs->memory = get_system_memory()` before realize so the secure AS
+  inherits system memory; the `0x21100020` external abort is unchanged.
+- Tested a short-descriptor section overlay at `0x10389844` (`0x51000701`);
+  also no change, then removed.
+- The walk is not using the system-memory overlay, or the descriptor path is
+  different.
+- Evidence: [evidence/dual-core-cosim.md](evidence/dual-core-cosim.md).
+
 ## 0.8.1 — 2026-12-02
 
 A-core must stay secure; forcing SCR.NS=1 breaks early boot.

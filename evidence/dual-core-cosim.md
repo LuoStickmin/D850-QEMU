@@ -316,6 +316,20 @@ TTBR0_S=0x10389000
 说明 A-core 早期必须 secure，不能简单改成 non-secure。  
 `0x21100020` 的 external abort 仍需正确的 secure 地址空间/descriptor 处理。
 
+进一步设置 A15 的 memory root：
+
+```c
+acs->memory = get_system_memory();
+```
+
+让 `cpu-address-space-init` 的 secure AS 继承 system memory。  
+fault 仍不变。
+
+又按 short-descriptor 猜测，在 `0x10389844` 放 section descriptor
+`0x51000701`，fault 也不变。说明 page-table walk 没有走 system
+overlay，或当前不是 short-descriptor 路径。overlay 已移除。
+
+
 
 ## stock A-core + stock M-core 尝试（2026-12-02）
 
