@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.7.2 — 2026-12-02
+
+A-core continues through more status/MMIO pages to `0x1037E94C`.
+
+- `0x54007000` and `0x54080018` bit0 return ready.
+- Added `0x51000000`/PA `0x91000000` and `0x57100000`/PA `0x97100000`.
+- A-core now reaches `0x1037E94C` with no CPU0 exception; still short of
+  stage-2/monitor.
+- Evidence: [evidence/dual-core-cosim.md](evidence/dual-core-cosim.md).
+
 ## 0.7.1 — 2026-12-02
 
 A-core advances from `0x1037EB78` to `0x1037F1A0`.
