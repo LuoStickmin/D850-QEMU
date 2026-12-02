@@ -3199,6 +3199,8 @@ typedef struct NikonD850McoreState {
     MemoryRegion a15_mmio_id9;
     MemoryRegion a15_mmio10;
     MemoryRegion a15_mmio_id10;
+    MemoryRegion a15_aux;       /* A-core boot auxiliary RAM at 0x30000000 */
+    MemoryRegion a15_aux2;      /* A-core boot auxiliary RAM at 0x21000000 */
     MemoryRegion mbox_a;        /* sysmem alias of mbox at 0x900F0000       */
     ARMCPU *a15;
     char *a15_path;
@@ -3484,6 +3486,33 @@ static void nikon_d850_dual_a15_dump(void *opaque)
     fflush(stderr);
 }
 
+static uint64_t nikon_d850_dual_a15_bootarg_read(void *opaque, hwaddr addr,
+                                                 unsigned size)
+{
+    switch (addr) {
+    case 0x450:
+        return 0x40708000u;
+    case 0x45c:
+    case 0x460:
+        return 1;
+    default:
+        return 0;
+    }
+}
+
+static void nikon_d850_dual_a15_bootarg_write(void *opaque, hwaddr addr,
+                                              uint64_t value, unsigned size)
+{
+}
+
+static const MemoryRegionOps nikon_d850_dual_a15_bootarg_ops = {
+    .read = nikon_d850_dual_a15_bootarg_read,
+    .write = nikon_d850_dual_a15_bootarg_write,
+    .endianness = DEVICE_LITTLE_ENDIAN,
+    .valid.min_access_size = 1,
+    .valid.max_access_size = 8,
+};
+
 static void nikon_d850_dual_a15_reset(void *opaque)
 {
     NikonD850McoreState *s = opaque;
@@ -3615,14 +3644,11 @@ static void nikon_d850_mcore_init(MachineState *machine)
                                    0x10000000, &error_fatal);
             memory_region_add_subregion(get_system_memory(), 0x80000000,
                                         &s->a15_pt);
-            memory_region_init_ram(&s->a15_bootarg, NULL, "mcore.a15bootarg",
-                                   0x1000, &error_fatal);
+            memory_region_init_io(&s->a15_bootarg, NULL,
+                                  &nikon_d850_dual_a15_bootarg_ops, s,
+                                  "mcore.a15bootarg", 0x1000);
             memory_region_add_subregion(get_system_memory(), 0x800E8000,
                                         &s->a15_bootarg);
-            p = memory_region_get_ram_ptr(&s->a15_bootarg);
-            stl_le_p(p + 0x450, 0x40708000);
-            stl_le_p(p + 0x45c, 1);
-            stl_le_p(p + 0x460, 1);
             memory_region_init_io(&s->a15_mmio, NULL,
                                   &nikon_d850_dual_a15_mmio_ops, s,
                                   "mcore.a15mmio", 0x1000);
@@ -3705,6 +3731,14 @@ static void nikon_d850_mcore_init(MachineState *machine)
                                      &s->a15_mmio10, 0, 0x1000);
             memory_region_add_subregion(get_system_memory(), 0x57100000,
                                         &s->a15_mmio_id10);
+            memory_region_init_ram(&s->a15_aux, NULL, "mcore.a15aux",
+                                   0x100000, &error_fatal);
+            memory_region_add_subregion(get_system_memory(), 0x30000000,
+                                        &s->a15_aux);
+            memory_region_init_ram(&s->a15_aux2, NULL, "mcore.a15aux2",
+                                   0x1000000, &error_fatal);
+            memory_region_add_subregion(get_system_memory(), 0x21000000,
+                                        &s->a15_aux2);
             if (s->a15_bootrom) {
                 if (!g_file_get_contents(s->a15_bootrom, &rom, &romsize,
                                          &rerr)) {

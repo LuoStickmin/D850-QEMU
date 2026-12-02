@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.7.4 — 2026-12-02
+
+A-core passes the bootarg peer wait; next fault is `0x21100020`.
+
+- Bootarg is now an IO peer returning 1 at `0x45C`/`0x460`; A-core leaves the
+  wait and establishes TTBR0/TTBR1.
+- Added aux RAM at `0x30000000` and `0x21000000`.
+- A-core reaches `0x1037F334`, then data-aborts at `0x21100020`; the aux RAM
+  alone does not fix it, so the `0x21100000` VA→PA entry is next.
+- Evidence: [evidence/dual-core-cosim.md](evidence/dual-core-cosim.md).
+
 ## 0.7.3 — 2026-12-02
 
 A-core passes the `0x800E845C`/`0x800E8460` bootarg wait.

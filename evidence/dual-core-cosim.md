@@ -572,6 +572,36 @@ bootarg 页只设了 `0x45C`，没有设 `0x460`。补：
 之后 A-core 不再卡在该 wait，PC 到 `0x1037CC84/0x1037EAxx` 一带，
 仍没有 CPU0 exception，但还没到 stage-2/monitor。
 
+把 bootarg 改成 IO peer 后：
+
+```text
+0x800E845C = 1
+0x800E8460 = 1
+```
+
+A-core 真正离开 peer wait，TTBR 已经建立：
+
+```text
+TTBR0=0x10389000 TTBR1=0x10380000
+```
+
+继续到 `0x1037F334` 后，下一个 Data Abort：
+
+```text
+DFAR 0x21100020
+```
+
+已补：
+
+```text
+0x30000000 aux RAM
+0x21000000 aux RAM
+```
+
+但 `0x21100020` 仍然 Data Abort，说明这里不是简单“页没映射”，
+还要看 `0x21100000` 的 VA→PA 页表项。
+
+
 
 
 
