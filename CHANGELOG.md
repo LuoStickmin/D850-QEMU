@@ -1,5 +1,98 @@
 # Changelog
 
+## 1.1.10 — 2026-12-03 (local, not pushed)
+
+System-memory overlay of page-table entry 0x1038A000 does not change 0xC.
+
+- Runtime entry0 is 0x785; overlay forced 0x781 (clearing bit2/NS).
+- The same DFSR 0xa0e / DFAR 0xc remains.
+- The walk does not use the system-memory overlay, or NS alone is insufficient.
+- Next: patch the real secure page table/AS.
+- Evidence: [evidence/dual-core-cosim.md](evidence/dual-core-cosim.md).
+
+## 1.1.9 — 2026-12-03 (local, not pushed)
+
+Instruction-address overlays at 0x400009B4/0x800009B4 do not change the fault.
+
+- Both were made to return `movs r0,#0`; the same DFSR 0xa0e/DFAR 0xc remains.
+- The fetch path bypasses the system-memory overlays, or 0xC is not caused by
+  that instruction.
+- Evidence: [evidence/dual-core-cosim.md](evidence/dual-core-cosim.md).
+
+## 1.1.8 — 2026-12-03 (local, not pushed)
+
+PA overlays at 0xC/0x8000000C do not affect the 0xC data abort.
+
+- Overlaid `0x0C` and `0x8000000C` with zeros, and `0x800009B4` with
+  `movs r0,#0`; the same DFSR `0xa0e`/DFAR `0xc` remains.
+- The fault is in the page-table walk/translation, before a MemoryRegion.
+- Next: change the guest page table or patch the real DRAM copy.
+- Evidence: [evidence/dual-core-cosim.md](evidence/dual-core-cosim.md).
+
+## 1.1.7 — 2026-12-03 (local, not pushed)
+
+Patching the bootrom file at `0x9B4` does not affect the running copy.
+
+- A-core still executes `ldr r0,[r5]` at `0x400009B4`; b1330 copies/overrides
+  the bootrom into DRAM.
+- Next: patch the runtime DRAM copy or the page table, not `bootrom_seg3.bin`.
+- Evidence: [evidence/dual-core-cosim.md](evidence/dual-core-cosim.md).
+
+## 1.1.6 — 2026-12-03 (local, not pushed)
+
+The T-Monitor is an exception fallback: the boot aborts at VA 0xC.
+
+- The monitor is called after the exception dump strings and `0x40000224`.
+- First CPU0 Data Abort: PC around `0x400009B4`, DFSR `0xa0e`, DFAR `0xc`.
+- The old "one non-fatal data abort" is actually what prevents T-Kernel entry.
+- Next: fix the `VA 0xC` fault/mapping instead of hunting monitor commands.
+- Evidence: [evidence/dual-core-cosim.md](evidence/dual-core-cosim.md).
+
+## 1.1.5 — 2026-12-03 (local, not pushed)
+
+T-Monitor is now interactive over serial.
+
+- Point the monitor service pointer at the console stub and add a chardev RX
+  handler feeding console_rx.
+- TM> prompt, echo, Help(H) and illegal-command handling are verified.
+- Only Help/H is accepted; Exit/help/exit are illegal, so T-Kernel is
+  not entered by those commands.
+- Next: find the monitor return/Exit path or the real T-Kernel entry.
+- Evidence: [evidence/dual-core-cosim.md](evidence/dual-core-cosim.md).
+
+## 1.1.4 — 2026-12-03 (local, not pushed)
+
+Reverse the console stub ABI; the simplified object is invalid.
+
+- Stub expects [r0+4] count, [r0+8] data pointer, [r0+0xC] result
+  pointer, not a device handle.
+- Current obj[1]=1, obj[3]=0 would write the result to address 0.
+- A real service object/method table is required, not a fake object.
+- Evidence: [evidence/dual-core-cosim.md](evidence/dual-core-cosim.md).
+
+## 1.1.3 — 2026-12-03 (local, not pushed)
+
+Post-monitor console object hook installs, but serial is still silent.
+
+- At the monitor PC range the machine writes object/stub/slots into DRAM and
+  maps console registers at `0x800F0200`; the log confirms installation.
+- No `TM>` prompt or echo appears, so the simplified object/device/service
+  binding is still wrong.
+- Next: reverse the real object/device layout and service/stub contract.
+- Evidence: [evidence/dual-core-cosim.md](evidence/dual-core-cosim.md).
+
+## 1.1.2 — 2026-12-03 (local, not pushed)
+
+The T-Monitor's console object is empty, so serial input/output is dead.
+
+- `0x40001EB2` reads `[0x4007C3D0]` -> object+4 -> `0x400286D0`.
+- `0x40001EDC` writes via `[0x4007C3D0]` -> object+4 -> `0x40028708`.
+- Stock leaves the object pointer zero; serial has no prompt/echo, so `Exit`
+  was never the issue.
+- Next: install a post-monitor console object without changing the stock boot
+  path.
+- Evidence: [evidence/dual-core-cosim.md](evidence/dual-core-cosim.md).
+
 ## 1.1.1 — 2026-12-03
 
 Map the boot monitor's T-Monitor command loop; serial `Exit` does not leave it.

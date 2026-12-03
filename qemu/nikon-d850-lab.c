@@ -118,6 +118,8 @@ typedef struct NikonD850MachineState {
     gsize mcore_size;
     QEMUTimer *mbox_hook_timer;
     bool mbox_a_seen, mbox_m_seen;
+    QEMUTimer *monitor_console_timer;
+    bool monitor_console_done;
 
     CharFrontend chr;
 
@@ -195,6 +197,7 @@ DECLARE_INSTANCE_CHECKER(NikonD850MachineState, NIKON_D850_MACHINE,
 
 static void d850_add_mcore(NikonD850MachineState *s);
 static void d850_mbox_tick(void *opaque);
+static void d850_monitor_console_tick(void *opaque);
 
 /* ------------------------------------------------------------------ */
 /* Diagnostics                                                         */
@@ -557,6 +560,25 @@ static const MemoryRegionOps d850_console_reg_ops = {
     .impl.min_access_size = 1,
     .impl.max_access_size = 4,
 };
+
+static int d850_serial_can_read(void *opaque)
+{
+    return 1;
+}
+
+static void d850_serial_read(void *opaque, const uint8_t *buf, int size)
+{
+    NikonD850MachineState *s = opaque;
+
+    if (!s->console_rx) {
+        s->console_rx = g_byte_array_new();
+    }
+    g_byte_array_append(s->console_rx, buf, size);
+}
+
+static void d850_serial_event(void *opaque, QEMUChrEvent event)
+{
+}
 
 /* The guest copies the 0x40000000 window into DRAM after machine init, so a
  * plain write to PA 0x80001F28 is overwritten.  These 4-byte overlays make the
@@ -2746,7 +2768,13 @@ static void nikon_d850_init(MachineState *machine)
      * the working hypothesis for EXPEED 4.  -cpu overrides it. */
     for (i = 0; i < a15_count; i++) {
         Object *cpuobj = object_new(machine->cpu_type);
+        CPUState *cs = CPU(cpuobj);
 
+        cs->memory = sysmem;
+        ARM_CPU(cs)->secure_memory = sysmem;
+        ARM_CPU(cs)->has_el3 = true;
+        object_property_set_link(cpuobj, "secure-memory", OBJECT(sysmem),
+                                 &error_fatal);
         object_property_set_uint(cpuobj, "midr", 0x000FC0F4,
                                  &error_fatal);
         qdev_realize(DEVICE(cpuobj), NULL, &error_fatal);
@@ -2799,6 +2827,9 @@ static void nikon_d850_init(MachineState *machine)
     memory_region_add_subregion(sysmem, D850_UART_BASE, &s->uart);
     if (serial_hd(0)) {
         qemu_chr_fe_init(&s->chr, serial_hd(0), &error_abort);
+        qemu_chr_fe_set_handlers(&s->chr, d850_serial_can_read,
+                                 d850_serial_read, d850_serial_event,
+                                 NULL, s, NULL, true);
     }
 
     /* Payload goes in last, after the RAM window exists. */
@@ -2860,6 +2891,13 @@ static void nikon_d850_init(MachineState *machine)
             timer_mod(s->mbox_hook_timer,
                       qemu_clock_get_ms(QEMU_CLOCK_REALTIME) + 100);
         }
+    }
+    if (!s->console) {
+        s->monitor_console_timer = timer_new_ms(QEMU_CLOCK_REALTIME,
+                                                d850_monitor_console_tick,
+                                                s);
+        timer_mod(s->monitor_console_timer,
+                  qemu_clock_get_ms(QEMU_CLOCK_REALTIME) + 100);
     }
 
     if (s->lcd_base) {
@@ -4110,6 +4148,59 @@ static void d850_mbox_tick(void *opaque)
     }
     timer_mod(s->mbox_hook_timer,
               qemu_clock_get_ms(QEMU_CLOCK_REALTIME) + 100);
+}
+
+static void d850_monitor_console_tick(void *opaque)
+{
+    NikonD850MachineState *s = opaque;
+    CPUState *a = qemu_get_cpu(0);
+    CPUState *b = qemu_get_cpu(1);
+    bool at_monitor = false;
+    uint8_t *dram;
+    uint32_t *obj, *slot;
+
+    if (s->monitor_console_done || s->console) {
+        return;
+    }
+    if (a) {
+        uint32_t pc = ARM_CPU(a)->env.regs[15];
+        at_monitor |= pc >= 0x40002000 && pc < 0x40003000;
+    }
+    if (b) {
+        uint32_t pc = ARM_CPU(b)->env.regs[15];
+        at_monitor |= pc >= 0x40002000 && pc < 0x40003000;
+    }
+    if (!at_monitor) {
+        timer_mod(s->monitor_console_timer,
+                  qemu_clock_get_ms(QEMU_CLOCK_REALTIME) + 100);
+        return;
+    }
+
+    dram = memory_region_get_ram_ptr(&s->dram8000);
+    if (!dram) {
+        return;
+    }
+    memcpy(dram + 0x0F0000, d850_console_stub, sizeof(d850_console_stub));
+    obj = (uint32_t *)(dram + 0x0F0100);
+    obj[0] = 0x100;
+    obj[1] = 1;
+    obj[2] = 0;
+    obj[3] = 0;
+    slot = (uint32_t *)(dram + 0x0F0300);
+    slot[0] = 0x400F0100;
+    slot[1] = 0x400F0000;
+    stl_le_p(dram + 0x7C3D0, 0x400F0100);
+    stl_le_p(dram + 0x7C5D0, 0x400F0000);
+    if (!s->console_rx) {
+        s->console_rx = g_byte_array_new();
+    }
+    memory_region_init_io(&s->console_regs, OBJECT(s),
+                          &d850_console_reg_ops, s,
+                          "nikon-d850.monitor-console", 0x20);
+    memory_region_add_subregion_overlap(get_system_memory(), 0x800F0200,
+                                        &s->console_regs, 1);
+    s->monitor_console_done = true;
+    info_report("nikon-d850: post-monitor console installed");
 }
 
 static void d850_m4_reset(void *opaque){

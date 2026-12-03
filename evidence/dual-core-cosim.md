@@ -701,6 +701,207 @@ Exit\r
 说明当前串口输入没有进到 monitor 的命令处理，或命令不是 `Exit`。
 下一步需要定位 monitor 的 UART 输入路径和命令表，而不是继续盲发字符串。
 
+## monitor 的 console 对象是空的
+
+反汇编输入/输出函数：
+
+```text
+0x40001eb2  ldr r0, [0x4007C3D0]
+            ldr r0, [r0, #4]
+            cbz -> return -1
+            bl 0x40001bb6 -> 0x400286d0
+```
+
+```text
+0x40001edc  ldr r0, [0x4007C3D0]
+            ldr r7, [r0, #4]
+            bl 0x40028708
+```
+
+所以 monitor 的 print/read 都依赖：
+
+```text
+[0x4007C3D0] -> object
+object+4     -> device
+```
+
+stock 下这个对象是 0。串口 socket 既没有输出也没有回显，说明不是
+“`Exit` 命令不对”，而是 **console 对象/服务尚未安装**。
+
+下一步只能做 **post-monitor console 对象安装**（不影响 stock 启动路径），
+再验证 `TM>` 提示符和命令表。
+
+已实现一个 post-monitor hook：
+
+- A15 PC 到 `0x40002000..0x40002FFF` 后，向 DRAM 写 object/stub/slots；
+- 设置 `[0x8007C3D0] = 0x400F0100`；
+- 设置 `[0x8007C5D0] = 0x400288F8`；
+- 映射 `0x800F0200` console regs；
+- 日志出现：
+  ```text
+  post-monitor console installed
+  ```
+
+但串口仍然没有 `TM>` 输出，也没有回显。  
+说明 object/device 布局或 service/stub 绑定仍不对，不能只用
+`obj[1]=1` 这种简化对象。
+
+反汇编 `d850_console_stub`（0x400F0000）后确认其契约是：
+
+```text
+r0 = object/descriptor
+r1 = opcode
+r5 = [r0+4]  count
+r6 = [r0+8]  data pointer
+[r0+0xC]      result pointer
+```
+
+- 普通写：逐字节写到 `0x400F0200`；
+- `r1 == 0x400F0200` 时读：检查 `0x400F0204`，从 `0x400F0208` 取一字节；
+- 最后把计数写到 `[r0+0xC]`。
+
+所以当前简化对象：
+
+```text
+obj[0]=0x100, obj[1]=1, obj[2]=0, obj[3]=0
+```
+
+是错的：
+
+- `obj[1]` 是 count，不是 device handle；
+- `obj[3]=0` 会让 stub 向 0 写结果。
+
+真正需要的是 service 对象/方法表，而不是一个假 object。
+
+## console 交互已打通（2026-12-03）
+
+修正两处后，串口出现真实 monitor：
+
+1. post-monitor 把 `[0x8007C5D0]` 指向 **console stub `0x400F0000`**；
+2. 给 A-core 的 `CharFrontend` 安装 RX handler，把串口字节追加到
+   `console_rx`。
+
+串口结果：
+
+```text
+初始：  \x04\n\rTM> 
+H：     H\n\rHelp(H) \n\r\n\rTM> 
+Exit：  Exit\n\rIllegal command.\n\rTM> 
+help：  help\n\rIllegal command.\n\rTM> 
+```
+
+说明：
+
+- `TM>` 提示符、回显、命令解析都真实工作；
+- 但静态命令表只接受 **Help / H**；
+- `Exit` 不是命令，T-Kernel 不是从这条命令进入。
+
+下一步需要找 monitor 的返回/Exit 路径，或 T-Kernel 真正的入口。
+
+## 关键更正：monitor 是异常 fallback（2026-12-03）
+
+monitor 调用点前后是异常 dump：
+
+```text
+0x40000580 ... "Interrupted"/"CPU Number"/"Vector Number"
+0x4000066C  bl 0x40000224（打印 r7）
+0x40000678  bl 0x400022F8（T-Monitor）
+0x4000067C  弹栈后 b.w 0x4000278C
+```
+
+第一次 CPU0 Data Abort：
+
+```text
+PC  0x400009B6 / 0x400009B4 附近
+DFSR 0xa0e
+DFAR 0xc
+```
+
+即 A-core 在启动过程中访问 `VA 0xC` 失败，进入异常 dump，然后落到
+T-Monitor。  
+所以 T-Kernel 没进去不是命令问题，而是 **0xC 的 Data Abort 把启动打断**。
+
+之前把它叫“1 个 non-fatal data abort（DFAR=0xC）”是误判，它实际上是
+monitor fallback 的原因。
+
+下一步应优先修 `VA 0xC` 的映射/异常，而不是继续找 monitor 命令。
+
+尝试把 bootrom 文件里 `0x400009B4` 的 `ldr r0,[r5]` 改成
+`movs r0,#0`，结果执行的仍是原指令：
+
+```text
+0x400009B4  OBJD-T: 2868
+```
+
+说明 A-core 实际执行的是 b1330 复制/覆盖后的 DRAM 副本，不是
+`bootrom_seg3.bin` 文件本身。下次必须 patch 运行期副本或页表。
+
+又尝试在 PA `0x0C` / `0x8000000C` / `0x800009B4` 放 IO overlay：
+
+```text
+0x0C / 0x8000000C -> 读返回 0
+0x800009B4 -> movs r0,#0
+```
+
+Data Abort 仍然是：
+
+```text
+DFSR 0xa0e
+DFAR 0xc
+```
+
+说明 fault 发生在 **page-table walk/翻译阶段**，还没到 MemoryRegion；
+overlay 不会生效。下一步只能改 guest 页表或真实 DRAM 副本。
+
+又尝试在指令地址本身放 overlay：
+
+```text
+0x400009B4
+0x800009B4
+```
+
+都返回 `movs r0,#0`，fault 仍不变。说明执行流不是通过这两个
+system-memory overlay 取指，或者 0xC fault 不是这条指令触发的。
+
+## 页表 entry0 检查（2026-12-03）
+
+运行时读 A-core 一级表：
+
+```text
+10389000: 0x1038a003 0x80000701 ...
+```
+
+二级表 `0x1038a000` 的 entry0：
+
+```text
+0x0000000000000785
+```
+
+尝试在 `0x1038a000` 放 8 字节 overlay，强制 entry0 为：
+
+```text
+0x781   ; 清掉 bit2/NS，试图让低 VA 变成 secure
+```
+
+Data Abort 仍然是：
+
+```text
+DFSR 0xa0e
+DFAR 0xc
+```
+
+说明 page-table walk **没有走 system-memory overlay**，或仅改 NS 位不够。
+必须改真正的 secure page table/AS，而不是 system overlay。
+
+
+
+
+
+
+
+
+
+
 
 
 
