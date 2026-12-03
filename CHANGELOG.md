@@ -1,5 +1,46 @@
 # Changelog
 
+## 1.1.14 — 2026-12-04
+
+Single-line A-core check: the 0xC fault is independent of core count/M4.
+
+- `-smp 1` and `-smp 2` real reset both reach the monitor with DFAR 0xC.
+- `boot=stub` with one CPU reaches neither stage-2 nor the monitor and takes
+  no exception.
+- Assisted entry produces a Prefetch Abort storm at IFAR 0x10.
+- Single-line does not bypass the fault.
+- Evidence: [evidence/dual-core-cosim.md](evidence/dual-core-cosim.md).
+
+## 1.1.13 — 2026-12-03 (local, not pushed)
+
+Review: the 0xC fault is baseline A-core behavior, not MIDR/M4.
+
+- Both `midr=0x410FC0F4` and `0x000FC0F4` reach the monitor with the same
+  CPU0 Data Abort (DFSR 0xa0e, DFAR 0xc).
+- A-core alone (no M4) shows the same fault.
+- Therefore the monitor was an exception fallback all along; earlier
+  "reached monitor" was not a successful boot.
+- Evidence: [evidence/dual-core-cosim.md](evidence/dual-core-cosim.md).
+
+## 1.1.12 — 2026-12-03 (local, not pushed)
+
+Runtime timer rewriting flash +0x38A000 does not change 0xC.
+
+- Rewrote the entry every 1 ms for 0..200 ms; DFAR 0xC remains.
+- The runtime page table is not this flash location, or the fault precedes
+  the table write.
+- Evidence: [evidence/dual-core-cosim.md](evidence/dual-core-cosim.md).
+
+## 1.1.11 — 2026-12-03 (local, not pushed)
+
+Patching the flash page-table copy at `0x38A000` does not change 0xC.
+
+- Wrote `0x781` to `flash + 0x38A000` after payload load; DFAR `0xC`
+  remains.
+- The runtime page table is not this flash copy, or it is rewritten later.
+- Next: patch after the table is built, before the fault, in the real AS.
+- Evidence: [evidence/dual-core-cosim.md](evidence/dual-core-cosim.md).
+
 ## 1.1.10 — 2026-12-03 (local, not pushed)
 
 System-memory overlay of page-table entry 0x1038A000 does not change 0xC.

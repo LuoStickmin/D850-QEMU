@@ -893,6 +893,76 @@ DFAR 0xc
 说明 page-table walk **没有走 system-memory overlay**，或仅改 NS 位不够。
 必须改真正的 secure page table/AS，而不是 system overlay。
 
+又尝试在 payload 加载后直接改 flash 里的页表：
+
+```text
+flash + 0x38A000 = 0x781
+```
+
+fault 仍不变。说明运行期页表不是这份 flash 副本，或被后续代码重写。
+下一步必须在页表建立之后、fault 之前改真实运行期页表。
+
+又加了 1ms 周期的运行期 timer，在 0..200ms 内反复写：
+
+```text
+flash + 0x38A000 = 0x781
+```
+
+fault 仍完全不变，说明运行期页表也不在 `flash + 0x38A000`，
+或者 0xC fault 早于 timer/表写入。
+
+## 复核：不是 MIDR，也不是 M4 接入导致
+
+分别用：
+
+```text
+midr=0x410FC0F4
+midr=0x000FC0F4
+```
+
+跑 A-core（带 M4）：
+
+```text
+两者都到 monitor
+两者都是同一个 CPU0 Data Abort：DFSR 0xa0e, DFAR 0xc
+```
+
+再跑 A-core **不带 M4**：
+
+```text
+同样到 monitor
+同样 DFAR 0xc
+```
+
+所以：
+
+- 0xC fault 不是 M4 接入造成的；
+- 也不是 MIDR 选择造成的；
+- 它是 A-core 机器本身的 boot-path fault；
+- 之前把“到 monitor”当成 A-core 成功是误判，monitor 实际是异常 fallback。
+
+## 单线复核（2026-12-04）
+
+A-core 单独跑，不带 M4：
+
+```text
+-smp 1 real reset : monitor + DFAR 0xC
+-smp 2 real reset : monitor + DFAR 0xC
+-smp 1 boot=stub  : 不到 monitor，0 异常（停住）
+assisted entry    : Prefetch Abort storm, IFAR 0x10
+```
+
+结论：
+
+```text
+0xC 与核数无关，与 M4 无关，与 MIDR 无关
+单线不能绕过这个 fault
+```
+
+
+
+
+
 
 
 

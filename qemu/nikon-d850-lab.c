@@ -2768,15 +2768,7 @@ static void nikon_d850_init(MachineState *machine)
      * the working hypothesis for EXPEED 4.  -cpu overrides it. */
     for (i = 0; i < a15_count; i++) {
         Object *cpuobj = object_new(machine->cpu_type);
-        CPUState *cs = CPU(cpuobj);
 
-        cs->memory = sysmem;
-        ARM_CPU(cs)->secure_memory = sysmem;
-        ARM_CPU(cs)->has_el3 = true;
-        object_property_set_link(cpuobj, "secure-memory", OBJECT(sysmem),
-                                 &error_fatal);
-        object_property_set_uint(cpuobj, "midr", 0x000FC0F4,
-                                 &error_fatal);
         qdev_realize(DEVICE(cpuobj), NULL, &error_fatal);
     }
 
