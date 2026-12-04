@@ -157,6 +157,12 @@ gdb> x/16i 0x40017E88
 
 and find which instruction/sub-call returns negative.
 
+The first runtime probe (break at `0x40018F8E`) returned `r0=1` with
+`sp=0x97ffff00` (the halt area) and `x/i` decoded ARM (garbage for Thumb code),
+so it hit a different path; a second run did not hit within four minutes. The
+contradiction is therefore **still open**: the next probe should break at the
+branch `0x40004399` and read `r0` directly, with `x/24bx` for the byte compare.
+
 ## 5. Reading
 
 - `svc #4` is a **legitimate cross-core service call**, not a missing table
