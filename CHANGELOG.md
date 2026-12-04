@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.1.16 — 2026-12-04
+
+Trace of the two SVCs the stock path issues once `DFAR=0xC` is gone.
+
+- Both are `svc #4` from the ARM stub at `0x400288C0`.
+- The SVC vector handler (`0x4002E070`) dispatches through
+  `[0x407033BC] = 0x4007BE48`, whose entry 4 is `0x4002915C`.
+- `0x4002915C` selects a per-core stack from MPIDR and indexes a table with
+  `(r1 & 0x7fffffff) >> 16`: a cross-core service call, not a print.
+- The stock run then returns to a monitor loop at `0x4000239E` (uart empty,
+  `0x40004400` never hit); `-smp 1` never reaches stage-2, so the main line is
+  `-smp 2` with `-smp 1` as a control.
+- Evidence: [evidence/svc-4.md](evidence/svc-4.md).
+
 ## 1.1.15 — 2026-12-04
 
 Register-level diagnosis of the `DFAR=0xC` fault, plus the 0x400E8464 alias.

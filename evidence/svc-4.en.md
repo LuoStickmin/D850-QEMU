@@ -1,0 +1,96 @@
+# The stock path's two SVCs: `svc #4` and its dispatch table (2026-12-04)
+
+> After the 0x400E8464 alias fix, the stock path no longer faults with
+> `DFAR=0xC`; it reaches stage-2 and issues **two `svc #4`** calls. This page
+> records where they come from and where they go.
+
+## 1. Where they come from
+
+```asm
+; 0x400288C0 (ARM, inside the window)
+400288C0  push {r4, lr}
+400288C4  svc  #4
+400288C8  pop  {r4, pc}
+```
+
+gdb hits the SVC vector `0x10020008` twice with `LR = 0x400288C8`, i.e. both
+come from this one `svc #4`.
+
+Arguments:
+
+| Hit | r0 | r1 | r2 | r3 |
+|---|---|---|---|---|
+| 1 | `0x40711438` | `0x80050100` | `0x400043A1` | `0` |
+| 2 | `0` | `0x80010000` | `0x40001B31` | `0x400044E4` |
+
+`r2` is a Thumb pointer (`...A1/...31`) and the second `r3` lands at
+`0x400044E4`, next to the `init_kernel` error string.
+
+## 2. The dispatch table
+
+The SVC vector handler at `0x4002E070` does this for `4 <= imm <= 0x1b`:
+
+```asm
+4002E114  ldr lr, =0x407033BC
+4002E118  ldr lr, [lr]          ; table base
+4002E11C  ldr lr, [lr, ip, lsl #2]
+4002E124  bxne lr               ; 0 -> default path 0x4002E160
+```
+
+At run time:
+
+```text
+[0x407033BC] = 0x4007BE48
+0x4007BE48: 0x400290E8 0 0 0
+0x4007BE58: 0x4002915C 0 0 0      ; <- table[4] = the SVC #4 handler
+```
+
+So `svc #4` has a real handler: `0x4002915C`.
+
+## 3. The handler `0x4002915C`
+
+```asm
+4002915C  msr  cpsr_c, #0x93        ; to SVC
+40029160  mrc  p15,0,ip,c0,c0,5     ; MPIDR
+40029164  and  ip, ip, #3
+40029168  ldr  lr, =<per-core base>
+4002916C  ldr  lr, [lr, #0x30]
+40029170  sub  ip, ip, lr
+40029178  ldr  lr, [lr]
+4002917C  ldr  lr, [lr, ip, lsl #2] ; per-core stack/table
+40029180  stmdb lr!, {sp}
+40029184  mov  sp, lr
+4002918C  mov  r2, #0x80000000
+40029190  bic  r1, r1, r2
+40029194  lsr  r1, r1, #0x10        ; index by (r1 & 0x7fffffff) >> 16
+40029198  ldr  ip, [lr, r1, lsl #2]!
+```
+
+It picks a per-core stack from MPIDR and then indexes a table with
+`(r1 & 0x7fffffff) >> 16`: a **cross-core/service dispatch**, not a print.
+The `0x8005...`/`0x8001...` values in r1 are service numbers with bit 31 set.
+
+## 4. Where it ends
+
+```text
+exceptions: 2 x SVC (no data abort)
+0x40028FF8 hit once (stage-2)
+0x40002302 never hit, but 0x4000239E/23B6/23B8 are
+last PCs: 0x40001BE4/1ECC/1ED6 -> 0x4000239E -> 0x400023B6/23B8
+uart: empty; 0x40004400 (init_kernel) never hit
+```
+
+`0x4000239E` is a **second monitor input loop** (`adr r0,#0xb8; bl puts;
+bl getc; cmp -1; b 0x4000239E`), so the stock path still ends in the monitor -
+but no longer through an exception fallback.
+
+## 5. Reading
+
+- `svc #4` is a **legitimate cross-core service call**, not a missing table
+  (table[4] is valid);
+- the `0x8005xxxx`/`0x8001xxxx` service numbers need a peer reply, and a
+  single core never gets there (`-smp 1` stalls in the payload's `0x51340000`
+  clock init);
+- the main line should therefore be **`-smp 2` (A15 + peer)**, with `-smp 1`
+  only as a control. Next: find the table `0x4002915C` indexes (the `[lr]`
+  global) and what the peer must answer.

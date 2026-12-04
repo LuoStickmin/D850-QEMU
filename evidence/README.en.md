@@ -10,6 +10,7 @@ listed first.
 
 | File | What it is | Key result |
 |---|---|---|
+| [svc-4.en.md](svc-4.en.md) / [中文](svc-4.md) | **The two `svc #4` calls (2026-12-04)** | both come from `0x400288C4 svc #4`; `[0x407033BC]=0x4007BE48`, `table[4]=0x4002915C`; the handler picks a per-core stack from MPIDR and indexes by `(r1&0x7fffffff)>>16` - a cross-core service; afterwards the monitor loop at `0x4000239E` |
 | [d850-0xc.en.md](d850-0xc.en.md) / [中文](d850-0xc.md) | **Register-level `DFAR=0xC` diagnosis (2026-12-04)** | gdb on the data-abort vector: `0x400009B8 str r3,[r0,#0xC]` with r0=`[0x400E8464]`=0; `TTBR0_S=0x80709000` (DRAM); aliasing the slot to `[0x4007C3D0]` moves DFAR to 0x8 (pending re-verification) |
 | [console-attempt.md](console-attempt.md) / [.en](console-attempt.en.md) | **Console attempt (2026-11-29, unfinished)** | the object/stub/registers are installed and self-test fine, but the guest never reads the patched literals and the stub never runs; a DRAM copy was suspected (VA→PA is not identity) |
 | [readwatch-alias.md](readwatch-alias.md) | **Read-probe proof of the DRAM alias (2026-11-29)** | after forcing one putc, all 2905 reads hit `0x80001F28` and none hit `0x40001F28`: VA `0x40000000` → PA `0x80000000` |
