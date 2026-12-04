@@ -190,6 +190,11 @@ typedef struct NikonD850MachineState {
     char *lcd_format;
     char *lcd_out;
     QEMUTimer *lcd_timer;
+    /* pool-end: value returned for the 0x4007C568 read (the block
+     * allocator's pool end); stock boot compares it with [0x4007C564]
+     * at 0x40017ECC and fails init_kernel when it is lower. */
+    uint64_t pool_end;
+    MemoryRegion pool_end_mr;
 } NikonD850MachineState;
 
 DECLARE_INSTANCE_CHECKER(NikonD850MachineState, NIKON_D850_MACHINE,
@@ -824,6 +829,20 @@ static void d850_bootarg_write(void *opaque, hwaddr addr, uint64_t value,
                     d850_guest_pc(), value);
     }
 }
+
+static uint64_t d850_pool_end_read(void *opaque, hwaddr addr, unsigned size)
+{
+    NikonD850MachineState *s = opaque;
+
+    return s->pool_end & 0xffffffffu;
+}
+
+static const MemoryRegionOps d850_pool_end_ops = {
+    .read = d850_pool_end_read,
+    .valid.min_access_size = 4,
+    .valid.max_access_size = 4,
+    .endianness = DEVICE_LITTLE_ENDIAN,
+};
 
 static const MemoryRegionOps d850_bootarg_ops = {
     .read = d850_bootarg_read,
@@ -1651,6 +1670,20 @@ static void nikon_d850_set_console_input(Object *obj, const char *value,
 
     g_free(s->console_input);
     s->console_input = g_strdup(value);
+}
+
+static uint64_t nikon_d850_get_pool_end(Object *obj, Error **errp)
+{
+    NikonD850MachineState *s = NIKON_D850_MACHINE(obj);
+
+    return s->pool_end;
+}
+
+static void nikon_d850_set_pool_end(Object *obj, uint64_t value, Error **errp)
+{
+    NikonD850MachineState *s = NIKON_D850_MACHINE(obj);
+
+    s->pool_end = value;
 }
 
 static void nikon_d850_get_bootrom_tables_base(Object *obj, Visitor *v,
@@ -2567,6 +2600,15 @@ static void nikon_d850_init(MachineState *machine)
                                  &s->dram8000, 0x7C3D0, 4);
         memory_region_add_subregion_overlap(sysmem, 0x800E8464,
                                             &s->console_dev, 3);
+
+        if (s->pool_end) {
+            /* Plain DRAM poke: the guest reads 0x4007C568 once the MMU maps
+             * 0x40000000 to 0x80000000, and nothing writes that word. */
+            stl_le_p((uint8_t *)memory_region_get_ram_ptr(&s->dram8000) +
+                     0x7C568, (uint32_t)s->pool_end);
+            info_report("nikon-d850: pool end 0x%08" PRIx64
+                        " stored at PA 0x8007C568", s->pool_end);
+        }
         memory_region_init_io(&s->bootpeer, OBJECT(s), &d850_bootpeer_ops,
                               s, "nikon-d850.bootpeer",
                               D850_BOOT_PEER_SIZE);
@@ -2925,6 +2967,14 @@ static void nikon_d850_instance_init(Object *obj)
 {
     NikonD850MachineState *s = NIKON_D850_MACHINE(obj);
 
+    {
+        const char *pe = g_getenv("D850_POOL_END");
+
+        if (pe) {
+            s->pool_end = g_ascii_strtoull(pe, NULL, 0);
+        }
+    }
+
     s->entry = UINT64_MAX;
     s->payload_base = D850_PAYLOAD_BASE;
     s->boot = g_strdup("entry");
@@ -3003,6 +3053,13 @@ static void nikon_d850_class_init(ObjectClass *oc, const void *data)
                                    nikon_d850_set_strict);
     object_class_property_set_description(oc, "strict",
         "Stop the run at the first unmodelled MMIO access (logs d850-strict:)");
+
+    object_class_property_add(oc, "poolend", "uint64",
+                              nikon_d850_get_pool_end,
+                              nikon_d850_set_pool_end, NULL, NULL);
+    object_class_property_set_description(oc, "poolend",
+        "Value read back from 0x8007C568 (the block-allocator pool end); "
+        "0 leaves the stock behaviour untouched");
 
     object_class_property_add_str(oc, "boot-mode",
                                   nikon_d850_get_boot,

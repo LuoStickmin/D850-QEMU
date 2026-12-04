@@ -199,6 +199,31 @@ pass; boot continues and still reaches the monitor entry `0x4000238E`
 (`LR=0x400291A4`, through the svc #4 dispatch). So this is the **first** failing
 check; more follow (or the monitor is the normal end of this path).
 
+
+### 4.5 Giving the pool an end (experiment)
+
+The machine model now has a switch (`D850_POOL_END=<hex>`: at init the value is
+written straight into PA `0x8007C568`). A 60 s stock run with
+`D850_POOL_END=0x40720000`:
+
+```text
+info: nikon-d850: pool end 0x40720000 stored at PA 0x8007C568
+0x40017ECC (the pool check) no longer triggers
+0x40028FF8 (stage-2) hit once
+monitor loop 0x40002302 hit
+new Data Abort: DFSR 0xa0e, DFAR 0x8      <- the next null pointer (+0x8)
+```
+
+So supplying the pool boundary removes the original failure; boot reaches
+stage-2 and the monitor, then hits the next unset pointer at `+0x8`. The next
+round locates that object the same way (break on the data-abort vector and read
+`r5`/`r0`).
+
+> Note: the `-machine poolend=` QOM property does not take effect in this build
+> (QEMU reports "Parameter ... is unexpected", while `payload-base`/`strict`
+> from the same class_init work), so the experiment uses an environment
+> variable; the property needs cleanup later.
+
 ## 5. Reading
 
 - `svc #4` is a **legitimate cross-core service call**, not a missing table

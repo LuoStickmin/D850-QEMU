@@ -193,6 +193,28 @@ hit 1: r4 = [0x4007C568] = 0x00000000   (池结束)
 （`LR=0x400291A4`，来自 svc #4 分派）。说明这是**第一道**失败的检查，后面还有
 （或 monitor 是这条路径的正常终点）。
 
+
+### 4.5 给池结束一个值之后（实验）
+
+机器模型里加了开关（`D850_POOL_END=<hex>`，机器 init 时把值直接写进
+PA `0x8007C568`）。用 `D850_POOL_END=0x40720000` 跑 60 s stock：
+
+```text
+info: nikon-d850: pool end 0x40720000 stored at PA 0x8007C568
+0x40017ECC（池检查）不再触发
+0x40028FF8（stage-2）命中 1 次
+monitor 循环 0x40002302 命中
+新的 Data Abort：DFSR 0xa0e，DFAR 0x8      ← 换成了第二个空指针（+0x8）
+```
+
+也就是说：**池边界补上后，原来的失败点消失**，boot 走到 stage-2 和 monitor，
+但立刻在 `+0x8` 上撞到下一个未初始化指针。下一轮按同样方式（断在 data abort 向量
+看 `r5`/`r0`）定位 `+0x8` 属于哪个对象。
+
+> 说明：`-machine poolend=` 这个 QOM 属性在当前构建里没有生效（QEMU 报
+> `Parameter ... is unexpected`，但同一函数里的 `payload-base`/`strict` 都正常），
+> 所以实验用环境变量开关；属性问题留作后续清理。
+
 ## 5. 判断
 
 - `svc #4` 是**合法的跨核服务调用**，不是缺表（table[4] 有效）；
