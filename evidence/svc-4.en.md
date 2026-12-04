@@ -84,6 +84,32 @@ uart: empty; 0x40004400 (init_kernel) never hit
 bl getc; cmp -1; b 0x4000239E`), so the stock path still ends in the monitor -
 but no longer through an exception fallback.
 
+## 4.1 What the table really is (`0x103A3430`)
+
+The literal at `0x40029188` is `0x103A3430` (a payload VA), indexed by
+`(r1 & 0x7fffffff) >> 16`:
+
+```text
+0x103A3430: [0] 0x40000A4D  [1] 0x4000238F  [2] 0x40002109  [3] 0x40002153
+            [4] 0x4000218F  [5] 0x4000222B  [6] 0x4000202F  ...
+```
+
+The two calls:
+
+| SVC | r1 | index | target | what it is |
+|---|---|---|---|---|
+| 1 | `0x80050100` | 5 | `0x4000222A` | **print the string at `[r0]`** (`ldr r5,[r4]`, then `bl 0x40001EDC` per byte) |
+| 2 | `0x80010000` | 1 | `0x4000238E` | **monitor main-loop entry** (the `0x4000239E` prompt/getc loop follows) |
+
+So the stock path does not "crash into the monitor": it **calls the monitor on
+purpose**:
+
+```text
+init_kernel failed (r3=0x400044E4 points at the "init_kernel" error string)
+  -> SVC #4 index 5: print the error (no console object in stock, so uart stays empty)
+  -> SVC #4 index 1: enter the monitor main loop at 0x4000238E
+```
+
 ## 5. Reading
 
 - `svc #4` is a **legitimate cross-core service call**, not a missing table
