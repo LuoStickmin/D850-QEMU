@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.1.15 — 2026-12-04
+
+Register-level diagnosis of the `DFAR=0xC` fault, plus the 0x400E8464 alias.
+
+- gdb on the data-abort vector (`0x10020010`): `0x400009B8 str r3,[r0,#0xC]`
+  with `r0 = [0x400E8464] = 0`; `TTBR0_S=0x80709000`, `TTBR1_S=0x80708000`
+  (Secure, DRAM tables), `DFSR 0xa0e`, `DFAR 0xc`.
+- `qemu/nikon-d850-lab.c`: the `0x800E8464 -> [0x8007C3D0]` alias is now
+  installed unconditionally (it used to exist only under `console=on`).
+- One stock run after the change shows `DFAR=0x8` instead of `0xC`; a later
+  gdb run disagreed (suspected stale QEMU/port), so this is pending
+  re-verification.
+- Evidence: [evidence/d850-0xc.md](evidence/d850-0xc.md).
+- README encoding repaired (the earlier cp936 round-trip had mangled
+  README.md, README.en.md and evidence/README.en.md).
+
 ## 1.1.14 — 2026-12-04
 
 Single-line A-core check: the 0xC fault is independent of core count/M4.

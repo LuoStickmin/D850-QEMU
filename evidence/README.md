@@ -8,6 +8,7 @@
 
 | 文件 | 内容 | 关键结果 |
 |---|---|---|
+| [d850-0xc.md](d850-0xc.md) / [.en](d850-0xc.en.md) | **`DFAR=0xC` 寄存器级定位（2026-12-04）** | gdb 停在 data abort 向量：`0x400009B8 str r3,[r0,#0xC]`，r0=`[0x400E8464]`=0；`TTBR0_S=0x80709000`（DRAM）；把槽 alias 到 `[0x4007C3D0]` 后 DFAR 变 0x8（待复验） |
 | [console-attempt.md](console-attempt.md) / [.en](console-attempt.en.md) | **console 打通尝试（2026-11-29，未完成）** | 对象/桩/寄存器已装好并自检通过，但客机不读改过的字面量、桩不执行；怀疑客机跑 DRAM 副本（VA→PA ≠ 恒等） |
 | [readwatch-alias.md](readwatch-alias.md) | **读探针判定 DRAM 别名（2026-11-29）** | 强制一次 putc 后 2905 次读全部命中 `0x80001F28`，0 次 `0x40001F28`；证实 VA `0x40000000` → PA `0x80000000` |
 | [console-dram.md](console-dram.md) | **DRAM console + shell 打通（2026-11-29）** | 对象/stub/slots 放 `0x800Fxxxx`，五个字面量/设备别名 MMIO；stock b1330 输出 `!ERROR! init_kernel` + `TM> Help` → `Help(H)` → `TM>` |

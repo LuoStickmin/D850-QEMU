@@ -2498,14 +2498,6 @@ static void nikon_d850_init(MachineState *machine)
                                   "nikon-d850.console-lit4", 4);
             memory_region_add_subregion_overlap(sysmem, 0x80000A60,
                                                 &s->console_lit4, 3);
-            /* 0x400E8464 is a second global that must hold the same device
-             * object pointer as 0x4007C3D0; alias the DRAM word instead of
-             * copying a stale value. */
-            memory_region_init_alias(&s->console_dev, OBJECT(s),
-                                     "nikon-d850.console-dev",
-                                     &s->dram8000, 0x7C3D0, 4);
-            memory_region_add_subregion_overlap(sysmem, 0x800E8464,
-                                                &s->console_dev, 3);
             memory_region_init_io(&s->console_svc, OBJECT(s),
                                   &d850_console_svc_ops, s,
                                   "nikon-d850.console-svc", 4);
@@ -2566,6 +2558,15 @@ static void nikon_d850_init(MachineState *machine)
                               s, "nikon-d850.bootarg-hi", 0x458);
         memory_region_add_subregion_overlap(sysmem, 0x800E8000,
                                             &s->bootarg_hi, 2);
+        /* 0x400E8464 is a second global that must hold the same device
+         * object pointer as 0x4007C3D0.  Alias the DRAM word rather than
+         * copying a stale value; without it the stock boot reads 0 here
+         * and faults on the +0xC store at 0x400009B8 (DFAR 0xC). */
+        memory_region_init_alias(&s->console_dev, OBJECT(s),
+                                 "nikon-d850.console-dev",
+                                 &s->dram8000, 0x7C3D0, 4);
+        memory_region_add_subregion_overlap(sysmem, 0x800E8464,
+                                            &s->console_dev, 3);
         memory_region_init_io(&s->bootpeer, OBJECT(s), &d850_bootpeer_ops,
                               s, "nikon-d850.bootpeer",
                               D850_BOOT_PEER_SIZE);
