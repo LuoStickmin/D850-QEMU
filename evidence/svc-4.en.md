@@ -128,13 +128,16 @@ the window, not from an exception vector.
 > failure test. Disassembly shows `0x40018F86` builds a descriptor chain and ends
 > with `movs r0,#0`, i.e. it always returns 0 - it is not the failure point.
 
-## 4.3 The decision block itself (`0x4000438D`)
+## 4.3 The decision block itself (`0x40004380`)
 
 The print call's caller is the decision block (gdb read `LR=0x400043A1` at
 `0x4002C9AC`):
 
 ```asm
-4000438D  movs r0, #0x17
+40004380  bl   0x400174A4
+40004384  bl   0x40017EB8
+40004388  cmp  r0, #0
+4000438A  blt  0x4000439A        ; early exit straight to the error print
 4000438C  movs r0, #0x17
 4000438E  bl   0x400174A4
 40004392  bl   0x40018F86
@@ -150,16 +153,34 @@ The print call's caller is the decision block (gdb read `LR=0x400043A1` at
 > `0x4000438C` is the aligned start, and the running copy is **byte-identical**
 > to `bootrom_seg3.bin` over this block (`... 00 28 06 da 52 a0 ...`).
 
-Contradiction: the static `0x40018F86` ends with `movs r0,#0`, yet the run takes
-the failing branch. Both gdb probes (`0x40018F8E`, `0x40004399`) hit a different
-path (`LR=0x1037CFD4`, `sp=0x97FFFF00`, payload/secondary-core direction), not
-CPU0's boot decision block - the probe must be pinned to CPU0 (thread 1).
+Key: the error branch can be reached by the **early exit at `0x4000438A`**,
+without going through `0x40018F86`. Following `0x40017EB8` gives the real test:
 
-The first runtime probe (break at `0x40018F8E`) returned `r0=1` with
-`sp=0x97ffff00` (the halt area) and `x/i` decoded ARM (garbage for Thumb code),
-so it hit a different path; a second run did not hit within four minutes. The
-contradiction is therefore **still open**: the next probe should break at the
-branch `0x40004399` and read `r0` directly, with `x/24bx` for the byte compare.
+```asm
+40017EB8  push {r4,r5,r6,lr}
+40017EBA  bl   0x40018942        ; always returns 0 (writes one global)
+40017EBE  cmp  r0, #0
+40017EC0  blt  0x40017F18
+40017EC2  ldr  r0, =0x4007C568
+40017EC4  ldr  r5, =0x4007C564
+40017EC6  ldr  r2, =0x400E9FF4
+40017EC8  ldr  r4, [r0]          ; r4 = [0x4007C568]
+40017ECA  ldr  r0, [r5]          ; r0 = [0x4007C564]
+40017ECC  cmp  r4, r0
+40017ECE  it   lo
+40017ED0  ldrlo r0, [pc,#0x70]
+40017ED2  blo  0x40017F18        ; [C568] < [C564] -> error
+```
+
+So: **when the pool/heap end `[0x4007C568]` is below its start `[0x4007C564]`,
+init_kernel fails immediately.** Those two words are boundaries in the
+`0x4007C5xx` static area and must be initialised by the loader/bootarg; our
+bootarg leaves them unset, so the pool range is invalid.
+
+Later gdb probes (`0x40004399` etc.) hit the secondary-core path
+(`LR=0x1037CFD4`, `sp=0x97FFFF00`; CPU#1 runs the same boot code and `r0=1` goes
+down the success branch), not CPU#0's failing test - re-tests must filter by CPU
+thread.
 
 ## 5. Reading
 
