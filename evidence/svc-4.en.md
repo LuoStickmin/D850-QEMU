@@ -182,6 +182,23 @@ Later gdb probes (`0x40004399` etc.) hit the secondary-core path
 down the success branch), not CPU#0's failing test - re-tests must filter by CPU
 thread.
 
+
+### 4.4 Runtime measurement (CPU#0, break at `0x40017ECC`)
+
+```text
+hit 1: r4 = [0x4007C568] = 0x00000000   (pool end)
+       r0 = [0x4007C564] = 0x40716738   (pool start)
+       -> 0 < 0x40716738 -> blo -> error
+```
+
+In another run the start became `0x400EAC78` (it varies with allocation/timing) while
+the end stayed **0**: the start is written, the end never is.
+
+Experiment: writing `[0x4007C568] = 0x40720000` at that breakpoint lets the check
+pass; boot continues and still reaches the monitor entry `0x4000238E`
+(`LR=0x400291A4`, through the svc #4 dispatch). So this is the **first** failing
+check; more follow (or the monitor is the normal end of this path).
+
 ## 5. Reading
 
 - `svc #4` is a **legitimate cross-core service call**, not a missing table
