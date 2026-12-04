@@ -110,34 +110,23 @@ init_kernel failed (r3=0x400044E4 points at the "init_kernel" error string)
   -> SVC #4 index 1: enter the monitor main loop at 0x4000238E
 ```
 
-## 4.2 Where the error path starts
+## 4.2 Who really calls svc #4 (the earlier 0x40018F86 guess is withdrawn)
 
-The print call site:
+Breaking at the stub `0x400288C0` and reading `LR` gives the real callers:
 
-```asm
-40004392  bl  0x40018F86
-40004396  cmp r0, #0
-40004398  bge 0x400043A8        ; success
-4000439A  adr r0, #0x148        ; -> 0x400044E8 "init_kernel" error string
-4000439C  blx 0x4002C9AC        ; print (SVC #4 index 5 style)
-400043A0  pop.w {r4, lr}
-400043A4  b.w 0x4002C810        ; -> monitor
-```
+| Hit | LR | r0 | r1 | meaning |
+|---|---|---|---|---|
+| 1 | `0x4002C9C4` (ARM, call at `0x4002C9C0`) | `0x40711438` -> `[r0]=0x400044E4` | `0x80050100` | print the "init_kernel" error string |
+| 2 | `0x40001B31` (Thumb, call at `0x40001B30`) | `0` | `0x80010000` | enter the monitor main loop |
 
-So: **`0x40018F86` returns negative -> print "!ERROR! init_kernel" -> monitor**.
+`0x40711438`'s first word is `0x400044E4`, the `!ERROR! init_kernel` string; the
+second call only carries r0=0 and r1=0x80010000 (index 1 = monitor entry). The
+order is **print the error, then enter the monitor**, both from boot code inside
+the window, not from an exception vector.
 
-The first probe inside `0x40018F86` is:
-
-```asm
-40017E88  movw r1, #0x800
-40017E8C  str  r1, [r0]
-40017E8E  movs r0, #0
-40017E90  bx   lr
-```
-
-which always returns 0, so the negative value comes from a later call in that
-function. The next step is to follow `0x40018F86` down to the first sub-call
-that returns negative (likely a device/clock check).
+> Withdrawn: the previous revision treated `0x40004392 -> 0x40018F86` as the
+> failure test. Disassembly shows `0x40018F86` builds a descriptor chain and ends
+> with `movs r0,#0`, i.e. it always returns 0 - it is not the failure point.
 
 ## 5. Reading
 
