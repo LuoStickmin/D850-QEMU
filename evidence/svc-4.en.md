@@ -128,6 +128,35 @@ the window, not from an exception vector.
 > failure test. Disassembly shows `0x40018F86` builds a descriptor chain and ends
 > with `movs r0,#0`, i.e. it always returns 0 - it is not the failure point.
 
+## 4.3 The decision block itself (`0x4000438D`)
+
+The print call's caller is the decision block (gdb read `LR=0x400043A1` at
+`0x4002C9AC`):
+
+```asm
+4000438D  movs r0, #0x17
+4000438F  bl   0x400174A4
+40004393  bl   0x40018F86
+40004397  cmp  r0, #0
+40004399  bge  0x400043A8        ; success
+4000439B  adr  r0, =0x400044E4   ; "init_kernel" error string
+4000439D  blx  0x4002C9AC        ; print (svc #4 index 5)
+```
+
+Contradiction: in the static copy `0x40018F86` ends with `movs r0,#0` (always 0),
+yet the run really took the failing branch - so the **running copy differs from
+`bootrom_seg3.bin`** at this function (b1330 may rewrite the window when copying,
+or the reconstruction differs).
+
+Next measurement should read the running copy:
+
+```text
+gdb> x/16i 0x40018F86     ; or QEMU monitor: xp /16i 0x80018F86
+gdb> x/16i 0x40017E88
+```
+
+and find which instruction/sub-call returns negative.
+
 ## 5. Reading
 
 - `svc #4` is a **legitimate cross-core service call**, not a missing table
