@@ -110,6 +110,35 @@ init_kernel failed (r3=0x400044E4 points at the "init_kernel" error string)
   -> SVC #4 index 1: enter the monitor main loop at 0x4000238E
 ```
 
+## 4.2 Where the error path starts
+
+The print call site:
+
+```asm
+40004392  bl  0x40018F86
+40004396  cmp r0, #0
+40004398  bge 0x400043A8        ; success
+4000439A  adr r0, #0x148        ; -> 0x400044E8 "init_kernel" error string
+4000439C  blx 0x4002C9AC        ; print (SVC #4 index 5 style)
+400043A0  pop.w {r4, lr}
+400043A4  b.w 0x4002C810        ; -> monitor
+```
+
+So: **`0x40018F86` returns negative -> print "!ERROR! init_kernel" -> monitor**.
+
+The first probe inside `0x40018F86` is:
+
+```asm
+40017E88  movw r1, #0x800
+40017E8C  str  r1, [r0]
+40017E8E  movs r0, #0
+40017E90  bx   lr
+```
+
+which always returns 0, so the negative value comes from a later call in that
+function. The next step is to follow `0x40018F86` down to the first sub-call
+that returns negative (likely a device/clock check).
+
 ## 5. Reading
 
 - `svc #4` is a **legitimate cross-core service call**, not a missing table
