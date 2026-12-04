@@ -135,27 +135,25 @@ The print call's caller is the decision block (gdb read `LR=0x400043A1` at
 
 ```asm
 4000438D  movs r0, #0x17
-4000438F  bl   0x400174A4
-40004393  bl   0x40018F86
-40004397  cmp  r0, #0
-40004399  bge  0x400043A8        ; success
-4000439B  adr  r0, =0x400044E4   ; "init_kernel" error string
-4000439D  blx  0x4002C9AC        ; print (svc #4 index 5)
+4000438C  movs r0, #0x17
+4000438E  bl   0x400174A4
+40004392  bl   0x40018F86
+40004396  cmp  r0, #0
+40004398  bge  0x400043A8        ; success
+4000439A  adr  r0, =0x400044E4   ; "init_kernel" error string
+4000439C  blx  0x4002C9AC        ; print (svc #4 index 5)
+400043A0  pop.w {r4, lr}
+400043A4  b.w  0x4002C810        ; -> monitor
 ```
 
-Contradiction: in the static copy `0x40018F86` ends with `movs r0,#0` (always 0),
-yet the run really took the failing branch - so the **running copy differs from
-`bootrom_seg3.bin`** at this function (b1330 may rewrite the window when copying,
-or the reconstruction differs).
+> Addresses corrected: the earlier dump started at `0x4000438D`, one byte off;
+> `0x4000438C` is the aligned start, and the running copy is **byte-identical**
+> to `bootrom_seg3.bin` over this block (`... 00 28 06 da 52 a0 ...`).
 
-Next measurement should read the running copy:
-
-```text
-gdb> x/16i 0x40018F86     ; or QEMU monitor: xp /16i 0x80018F86
-gdb> x/16i 0x40017E88
-```
-
-and find which instruction/sub-call returns negative.
+Contradiction: the static `0x40018F86` ends with `movs r0,#0`, yet the run takes
+the failing branch. Both gdb probes (`0x40018F8E`, `0x40004399`) hit a different
+path (`LR=0x1037CFD4`, `sp=0x97FFFF00`, payload/secondary-core direction), not
+CPU0's boot decision block - the probe must be pinned to CPU0 (thread 1).
 
 The first runtime probe (break at `0x40018F8E`) returned `r0=1` with
 `sp=0x97ffff00` (the halt area) and `x/i` decoded ARM (garbage for Thumb code),
