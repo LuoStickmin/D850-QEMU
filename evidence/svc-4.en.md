@@ -289,6 +289,37 @@ register, reads 0, the wrapper adds 8 and calls `memset(8, 0x28, 8)` -> `DFAR=0x
 base or cursor register), with a valid DRAM pointer (e.g. the frame-buffer base),
 not another pool tweak.
 
+
+### 4.8 Correction: `0x400179A8` is a veneer; memset sees the caller's r0
+
+Static disassembly:
+
+```text
+0x400179A8: 04 f0 1f e5    ldr pc,[pc,#-4]     ; veneer
+0x400179AC: 19 56 23 10    .word 0x10235619    ; = memset 0x10235618|1
+```
+
+So the wrapper does **not** modify `r0`; the memset receives exactly what the call
+site passed. Back at `0x40017566`:
+
+```asm
+40017566  ldr  r2, [r7]        ; r2 = [0xFFD70000]
+4001756C  adds r2, r2, #7
+4001756E  bic  r0, r2, #7      ; r0 = ([0xFFD70000] + 7) & ~7
+4001757E  blx  0x400179A8      ; -> memset
+```
+
+memset saw `r0 = 8`, so **`[0xFFD70000]` read 1..8** at that moment (1+7 aligns to
+8), i.e. neither the catch-all 0 nor `disp_mr`'s `0x40740000`.
+
+The "reads 0" inference is therefore withdrawn; the open questions are:
+
+1. is `r7` still `0xFFD70000` in the running copy (is the literal at `0x400176D4`
+   rewritten);
+2. which PA/address space the read lands in (does a `d850-disp: rd` line appear);
+3. if the read never reaches `disp_mr`, this matches branch A (Secure/VA->PA) in
+   the separate analysis note.
+
 ## 5. Reading
 
 - `svc #4` is a **legitimate cross-core service call**, not a missing table

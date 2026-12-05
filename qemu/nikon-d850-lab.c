@@ -195,6 +195,10 @@ typedef struct NikonD850MachineState {
      * at 0x40017ECC and fails init_kernel when it is lower. */
     uint64_t pool_end;
     MemoryRegion pool_end_mr;
+    /* disp_base: value served by the 0xFFD70000 register (used as a
+     * memory pointer by the boot); 0 leaves the stock catch-all. */
+    uint64_t disp_base;
+    MemoryRegion disp_mr;
 } NikonD850MachineState;
 
 DECLARE_INSTANCE_CHECKER(NikonD850MachineState, NIKON_D850_MACHINE,
@@ -836,6 +840,35 @@ static uint64_t d850_pool_end_read(void *opaque, hwaddr addr, unsigned size)
 
     return s->pool_end & 0xffffffffu;
 }
+
+static uint64_t d850_disp_read(void *opaque, hwaddr addr, unsigned size)
+{
+    NikonD850MachineState *s = opaque;
+
+    qemu_log_mask(LOG_GUEST_ERROR,
+                  "d850-disp: rd addr=0x%08" PRIx64 " -> 0x%08" PRIx64 "\n",
+                  (uint64_t)addr, s->disp_base & 0xffffffffu);
+    return s->disp_base & 0xffffffffu;
+}
+
+static void d850_disp_write(void *opaque, hwaddr addr, uint64_t value,
+                            unsigned size)
+{
+    NikonD850MachineState *s = opaque;
+
+    qemu_log_mask(LOG_GUEST_ERROR,
+                  "d850-disp: wr addr=0x%08" PRIx64 " val=0x%08" PRIx64 "\n",
+                  (uint64_t)addr, value & 0xffffffffu);
+    s->disp_base = value & 0xffffffffu;
+}
+
+static const MemoryRegionOps d850_disp_ops = {
+    .read = d850_disp_read,
+    .write = d850_disp_write,
+    .valid.min_access_size = 4,
+    .valid.max_access_size = 4,
+    .endianness = DEVICE_LITTLE_ENDIAN,
+};
 
 static const MemoryRegionOps d850_pool_end_ops = {
     .read = d850_pool_end_read,
@@ -2601,6 +2634,14 @@ static void nikon_d850_init(MachineState *machine)
         memory_region_add_subregion_overlap(sysmem, 0x800E8464,
                                             &s->console_dev, 3);
 
+        if (s->disp_base) {
+            memory_region_init_io(&s->disp_mr, OBJECT(s), &d850_disp_ops, s,
+                                  "nikon-d850.disp", 4);
+            memory_region_add_subregion_overlap(sysmem, 0xFFD70000,
+                                                &s->disp_mr, 4);
+            info_report("nikon-d850: 0xFFD70000 serves 0x%08" PRIx64,
+                        s->disp_base);
+        }
         if (s->pool_end) {
             /* Plain DRAM poke: the guest reads 0x4007C568 once the MMU maps
              * 0x40000000 to 0x80000000, and nothing writes that word. */
@@ -2972,6 +3013,14 @@ static void nikon_d850_instance_init(Object *obj)
 
         if (pe) {
             s->pool_end = g_ascii_strtoull(pe, NULL, 0);
+        }
+
+        {
+            const char *db = g_getenv("D850_DISPLAY_BASE");
+
+            if (db) {
+                s->disp_base = g_ascii_strtoull(db, NULL, 0);
+            }
         }
     }
 
