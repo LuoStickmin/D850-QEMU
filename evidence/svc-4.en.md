@@ -224,6 +224,37 @@ round locates that object the same way (break on the data-abort vector and read
 > from the same class_init work), so the experiment uses an environment
 > variable; the property needs cleanup later.
 
+
+### 4.6 Where `DFAR=0x8` is: the payload memset
+
+`-d exec,int` shows the last executed TB before the abort:
+
+```text
+Trace 0: ... [00000080/0000000010235618/000000c0/ff020000]
+Taking exception 4 [Data Abort] on CPU 0
+...with DFSR 0xa0e DFAR 0x8
+```
+
+so the fault is at **`0x10235618`** (payload, Thumb):
+
+```text
+10235618  mov.w r2, #0        ; value = 0
+1023561C  push  {lr}
+1023561E  mov   r3, r2
+10235620  mov   ip, r2
+10235622  mov   lr, r2
+10235624  subs  r1, #0x20     ; length -= 32 (vectorised memset loop)
+```
+
+This is the **zeroing/init routine** (the same memset the write watch saw clearing
+the `0x4007C000` area). `DFAR=0x8` means its destination pointer is 0 (writing at
+`0+8`), i.e. the allocator returned null or the caller passed an uninitialised
+pointer.
+
+Combined with 4.5: after the pool end is supplied the allocator starts handing
+out pointers and this memset runs; the next question is **who calls
+`0x10235618` and where `r0` (destination) comes from**.
+
 ## 5. Reading
 
 - `svc #4` is a **legitimate cross-core service call**, not a missing table

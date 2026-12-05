@@ -215,6 +215,35 @@ monitor 循环 0x40002302 命中
 > `Parameter ... is unexpected`，但同一函数里的 `payload-base`/`strict` 都正常），
 > 所以实验用环境变量开关；属性问题留作后续清理。
 
+
+### 4.6 `DFAR=0x8` 的位置：payload 的 memset
+
+用 `-d exec,int` 看 abort 前最后执行的 TB：
+
+```text
+Trace 0: ... [00000080/0000000010235618/000000c0/ff020000]
+Taking exception 4 [Data Abort] on CPU 0
+...with DFSR 0xa0e DFAR 0x8
+```
+
+即故障发生在 **`0x10235618`**（payload，Thumb）：
+
+```text
+10235618  mov.w r2, #0        ; 值 = 0
+1023561C  push  {lr}
+1023561E  mov   r3, r2
+10235620  mov   ip, r2
+10235622  mov   lr, r2
+10235624  subs  r1, #0x20     ; 长度 -= 32（向量化 memset 循环）
+```
+
+这是**清零/初始化函数**（正是之前 watch 到"清 `0x4007C000` 一带"的那个 memset）。
+`DFAR=0x8` 说明它的目标指针是 0（写到 `0+8`），也就是**分配器返回了空指针**，
+或调用者传入了未初始化的指针。
+
+结合 4.5：补上池结束后，分配器开始返回指针，这个 memset 就被调用；
+下一步要查的是**谁调用了 `0x10235618`、`r0`（目标）从哪来**。
+
 ## 5. 判断
 
 - `svc #4` 是**合法的跨核服务调用**，不是缺表（table[4] 有效）；
