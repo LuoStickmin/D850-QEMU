@@ -320,6 +320,35 @@ The "reads 0" inference is therefore withdrawn; the open questions are:
 3. if the read never reaches `disp_mr`, this matches branch A (Secure/VA->PA) in
    the separate analysis note.
 
+
+### 4.9 Conclusion: the memset destination comes from the pool cursor `[0x4007C564]`
+
+Measured at `0x40017566` (`D850_POOL_END=0x40720000`, `-smp 1`):
+
+```text
+r7 = 0x4007C564        <- literal at 0x400176D0 (not 0x400176D4/0xFFD70000)
+r6 = 0x400E8464
+[0x4007C564] = 0x400E96CC
+after one step r2 = 0x400E96CC -> dst = 0x400E96D0 (valid)
+```
+
+Code:
+
+```asm
+40017566  ldr  r2, [r7]        ; r2 = [0x4007C564] (pool cursor)
+4001756C  adds r2, r2, #7
+4001756E  bic  r0, r2, #7      ; dst = (cursor + 7) & ~7
+40017572  str  r0, [r7]        ; cursor = aligned value
+4001757E  blx  0x400179A8      ; veneer -> memset 0x10235618
+```
+
+So **a cursor value of 1 gives dst = 8 -> `DFAR=0x8`**; a normal heap pointer makes the
+memset land on a valid address. `0xFFD70000` is unrelated to this path (the section
+4.7 inference is withdrawn; the 4.8 veneer finding stands).
+
+Next: find where `[0x4007C564]`'s initial value comes from (loader/bootarg/copy), or
+give the model a real heap base and check whether `DFAR=0x8` disappears.
+
 ## 5. Reading
 
 - `svc #4` is a **legitimate cross-core service call**, not a missing table
