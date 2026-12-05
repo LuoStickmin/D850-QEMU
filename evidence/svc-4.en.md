@@ -255,6 +255,40 @@ Combined with 4.5: after the pool end is supplied the allocator starts handing
 out pointers and this memset runs; the next question is **who calls
 `0x10235618` and where `r0` (destination) comes from**.
 
+
+### 4.7 The real source of `DFAR=0x8`: `[0xFFD70000]` reads 0
+
+Every call to `0x10235618` with `D850_POOL_END=0x40720000`:
+
+| # | r0 dest | r1 len | r2 value | caller |
+|---|---|---|---|---|
+| 1 | `0x407033BC` | `0x54` | `1` | `0x40000967` |
+| 2 | `0x4007BE48` | `0x480` | `0` | `0x4000345D` |
+| 3 | **`0x8`** | `0x28` | `8` | **`0x40017583`** |
+
+The third one is the fault. Caller context:
+
+```asm
+40017560  ldr  r7, =0xFFD70000     ; peripheral register base
+40017562  ldrd r1, r0, [sp, #0x18]
+40017566  ldr  r2, [r7]            ; r2 = [0xFFD70000] - unmodelled, reads 0
+40017568  subs r1, r0, r1
+4001756A  adds r4, r1, #1
+4001756C  adds r2, r2, #7
+4001756E  bic  r0, r2, #7
+40017572  str  r0, [r7]
+40017574  ldr  r1, [r6]
+40017576  str  r0, [r1, #0x44]
+4001757E  blx  0x400179A8          ; wrapper adds 8, tail-calls memset
+```
+
+So `[0xFFD70000]` is used as a **memory pointer**; the machine does not model that
+register, reads 0, the wrapper adds 8 and calls `memset(8, 0x28, 8)` -> `DFAR=0x8`.
+
+**Next thing to supply is the `0xFFD70000` register** (looks like a display/DMA
+base or cursor register), with a valid DRAM pointer (e.g. the frame-buffer base),
+not another pool tweak.
+
 ## 5. Reading
 
 - `svc #4` is a **legitimate cross-core service call**, not a missing table
