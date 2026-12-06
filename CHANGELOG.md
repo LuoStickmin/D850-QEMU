@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.1.20 — 2026-12-06
+
+Allocator chain and the free-block layout.
+
+- The open path fails because `0x400189F4` finds the large-bin list empty
+  (`[0x400EA064] == 0x400EA060`), not because of space: the pool check passes
+  and the 2 KiB page pool at `0x400E9FF4` has ~17000 pages.
+- Verified node layout: `[node-8]=end`, `[node]=self`, `[node+4]=sentinel
+  (0x400EA060)`, `[node+8]/[node+0xC]=self+8`.
+- Injecting one such node (0x400EB000) makes alloc return it and the boot
+  immediately asks for the next block (0x1FF0).
+- Evidence: [evidence/heap-alloc.md](evidence/heap-alloc.md).
+
 ## 1.1.16 — 2026-12-04
 
 Trace of the two SVCs the stock path issues once `DFAR=0xC` is gone.

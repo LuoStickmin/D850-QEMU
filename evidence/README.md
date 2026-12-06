@@ -8,6 +8,7 @@
 
 | 文件 | 内容 | 关键结果 |
 |---|---|---|
+| [heap-alloc.md](heap-alloc.md) / [.en](heap-alloc.en.md) | **分配器链路与空闲块格式（2026-12-06）** | heap 初始化正常、页池 ~17000 页，但 boot 从不把块挂进 bin；实测节点格式 `[node-8]=end, [node]=self, [node+4]=sentinel, [node+8]/[node+0xC]=self+8`，注入后 alloc 返回 `0x400EB000` 且 boot 继续申请下一块 |
 | [svc-4.md](svc-4.md) / [.en](svc-4.en.md) | **两次 `svc #4` 的来源与分派（2026-12-04）** | 两次都来自 `0x400288C4 svc #4`；`[0x407033BC]=0x4007BE48`，`table[4]=0x4002915C`；handler 按 MPIDR 选每核栈、按 `(r1&0x7fffffff)>>16` 查表——是跨核服务调用；之后回到 monitor 循环 `0x4000239E` |
 | [d850-0xc.md](d850-0xc.md) / [.en](d850-0xc.en.md) | **`DFAR=0xC` 寄存器级定位（2026-12-04）** | gdb 停在 data abort 向量：`0x400009B8 str r3,[r0,#0xC]`，r0=`[0x400E8464]`=0；`TTBR0_S=0x80709000`（DRAM）；把槽 alias 到 `[0x4007C3D0]` 后 DFAR 变 0x8（待复验） |
 | [console-attempt.md](console-attempt.md) / [.en](console-attempt.en.md) | **console 打通尝试（2026-11-29，未完成）** | 对象/桩/寄存器已装好并自检通过，但客机不读改过的字面量、桩不执行；怀疑客机跑 DRAM 副本（VA→PA ≠ 恒等） |
