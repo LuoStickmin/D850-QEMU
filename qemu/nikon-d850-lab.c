@@ -2836,6 +2836,20 @@ static void nikon_d850_init(MachineState *machine)
             info_report("nikon-d850: 0xFFD70000 serves 0x%08" PRIx64,
                         s->disp_base);
         }
+        /* FIXTURE (not a model): link one big free block into the large-bin
+         * list so the boot's first malloc can succeed and we can observe the
+         * next stage.  Node layout: [node-8]=end, [node]=next-small,
+         * [node+4]=next-large; the head at 0x400EA060 terminates the list. */
+        if (g_getenv("D850_HEAP_FIXTURE")) {
+            uint8_t *dram = memory_region_get_ram_ptr(&s->dram8000);
+            uint32_t node = 0x400F0000;
+            stl_le_p(dram + 0xF0000 - 8, node + 0x100000);
+            stl_le_p(dram + 0xF0000, 0);
+            stl_le_p(dram + 0xF0000 + 4, 0x400EA060);
+            stl_le_p(dram + 0xEA064, node);
+            info_report("nikon-d850: heap fixture block at 0x%08x size 0x100000",
+                        node);
+        }
         if (s->pool_cursor) {
             stl_le_p((uint8_t *)memory_region_get_ram_ptr(&s->dram8000) +
                      0x7C564, (uint32_t)s->pool_cursor);
