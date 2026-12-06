@@ -199,6 +199,7 @@ typedef struct NikonD850MachineState {
      * memory pointer by the boot); 0 leaves the stock catch-all. */
     uint64_t disp_base;
     MemoryRegion disp_mr;
+    uint64_t pool_cursor;
 } NikonD850MachineState;
 
 DECLARE_INSTANCE_CHECKER(NikonD850MachineState, NIKON_D850_MACHINE,
@@ -2642,6 +2643,12 @@ static void nikon_d850_init(MachineState *machine)
             info_report("nikon-d850: 0xFFD70000 serves 0x%08" PRIx64,
                         s->disp_base);
         }
+        if (s->pool_cursor) {
+            stl_le_p((uint8_t *)memory_region_get_ram_ptr(&s->dram8000) +
+                     0x7C564, (uint32_t)s->pool_cursor);
+            info_report("nikon-d850: pool cursor 0x%08" PRIx64
+                        " stored at PA 0x8007C564", s->pool_cursor);
+        }
         if (s->pool_end) {
             /* Plain DRAM poke: the guest reads 0x4007C568 once the MMU maps
              * 0x40000000 to 0x80000000, and nothing writes that word. */
@@ -2650,11 +2657,17 @@ static void nikon_d850_init(MachineState *machine)
             info_report("nikon-d850: pool end 0x%08" PRIx64
                         " stored at PA 0x8007C568", s->pool_end);
         }
-        memory_region_init_io(&s->bootpeer, OBJECT(s), &d850_bootpeer_ops,
-                              s, "nikon-d850.bootpeer",
-                              D850_BOOT_PEER_SIZE);
-        memory_region_add_subregion_overlap(sysmem, D850_BOOT_PEER_BASE,
-                                            &s->bootpeer, 1);
+        /* The 0x800E845C/0x800E8460 words are the two-A-core MPIDR
+         * rendezvous (D850 helper at 0x1037D048: mrc MPIDR, offset 4*cpuid,
+         * str 1 to 0x800E845C+offset).  Faking them from the host defeats the
+         * real mechanism, so the stub is opt-in via D850_PEER_STUB only. */
+        if (g_getenv("D850_PEER_STUB")) {
+            memory_region_init_io(&s->bootpeer, OBJECT(s), &d850_bootpeer_ops,
+                                  s, "nikon-d850.bootpeer",
+                                  D850_BOOT_PEER_SIZE);
+            memory_region_add_subregion_overlap(sysmem, D850_BOOT_PEER_BASE,
+                                                &s->bootpeer, 1);
+        }
         memory_region_init_io(&s->bootstatus2, OBJECT(s), &d850_bootstatus_ops,
                               s, "nikon-d850.bootstatus2",
                               D850_BOOT_STATUS2_SIZE);
@@ -3020,6 +3033,14 @@ static void nikon_d850_instance_init(Object *obj)
 
             if (db) {
                 s->disp_base = g_ascii_strtoull(db, NULL, 0);
+            }
+        }
+
+        {
+            const char *pc = g_getenv("D850_POOL_CURSOR");
+
+            if (pc) {
+                s->pool_cursor = g_ascii_strtoull(pc, NULL, 0);
             }
         }
     }

@@ -349,6 +349,60 @@ memset land on a valid address. `0xFFD70000` is unrelated to this path (the sect
 Next: find where `[0x4007C564]`'s initial value comes from (loader/bootarg/copy), or
 give the model a real heap base and check whether `DFAR=0x8` disappears.
 
+
+### 4.10 Cross-check: D850's "peer wait" is the two-A-core MPIDR rendezvous
+
+The D7500 result (`b1450_112`): the wait on `0x800e7a8c/90` is not an M-core
+handshake but two A-cores each writing their own word via MPIDR; both non-zero
+releases, and the guest's `sev` wakes `wfe`.
+
+D850's static counterpart (confirmed):
+
+```asm
+1037CC70  bl   0x1037D06C
+1037CC74  dsb  ish
+1037CC78  bl   0x1037D048        ; each core writes its own word
+1037CC7C  ldr  r0, =0x400E845C
+1037CC80  add  r0, r0, #0x40000000
+1037CC84  wfe
+1037CC88  ldr  r1, [r0]          ; wait word0 != 0
+1037CC90  beq  0x1037CC84
+1037CC94  ldr  r1, [r0, #4]      ; wait word1 != 0
+1037CC9C  beq  0x1037CC84
+
+; helper (0x1037D048):
+1037D048  mrc  p15,0,r0,c0,c0,5  ; MPIDR
+1037D04C  and  r0,r0,#3
+1037D054  mul  r1,r0,#4           ; offset = 4*cpuid
+1037D05C  ldr  r0, =0x400E845C
+1037D060  add  r0, r0, #0x40000000
+1037D064  str  r2,[r0, r1]        ; word[cpuid] = 1
+```
+
+Instruction-for-instruction the same as D7500, only the address differs
+(`0x800e7a8c` vs `0x800E845C`).
+
+### 4.11 Machine fix: the peer stub is now opt-in; use `-smp 2`
+
+The machine used to install a `bootpeer` page that returned 1 for reads of
+`0x45C/0x60` and ignored writes - i.e. it **faked the second A-core**. It is now
+installed only with `D850_PEER_STUB=1`.
+
+Measured (`D850_POOL_END` + `D850_POOL_CURSOR`, 45 s):
+
+| Config | Result |
+|---|---|
+| `-smp 1` | helper `0x1037D048`/`0x1037D064` hit, then stuck in the `wfe` loop at `0x1037CC84` waiting for the second word - never wakes |
+| `-smp 2` | passes the barrier, no longer stuck at `0x1037CC84`, last PCs at `0x1037E71x` (timer/clock init) |
+| `-smp 2` + `D850_PEER_STUB=1` (old) | also passes, but that was the fake |
+
+**Conclusion: D850 follows the same EXPEED-5 convention (>= 2 A-cores);
+`-smp 2` is the correct setup and the host stub should go.**
+
+Next: with `-smp 2` the boot now sits at `0x1037E71x` (`str r0,[r3,#0x33c]` and
+friends, the `0x51340000` clock block), so the next first-failure is that
+clock/timer model.
+
 ## 5. Reading
 
 - `svc #4` is a **legitimate cross-core service call**, not a missing table
