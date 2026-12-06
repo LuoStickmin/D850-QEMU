@@ -2635,6 +2635,61 @@ static void nikon_d850_init(MachineState *machine)
                         D850_CONSOLE_DRAM_BASE, s->console_rx->len);
         }
 
+        /* Minimal console: same stub/object as console=on, but only the two
+         * pointers the firmware actually loads (0x4007C3D0 and 0x4007C5D0)
+         * are supplied - no literal overlays, no page shadow.  Use this to
+         * observe/interact without diverting the boot path. */
+        if (g_getenv("D850_CONSOLE_MIN")) {
+            uint8_t *dram = memory_region_get_ram_ptr(&s->dram8000);
+            uint32_t *obj;
+
+            if (!dram) {
+                error_report("nikon-d850: console-min needs the 0x80000000 "
+                             "DRAM alias");
+                exit(1);
+            }
+            memcpy(dram + (D850_CONSOLE_STUB_PA - D850_CONSOLE_DRAM_BASE),
+                   d850_console_stub, sizeof(d850_console_stub));
+            obj = (uint32_t *)(dram +
+                               (D850_CONSOLE_OBJ_PA - D850_CONSOLE_DRAM_BASE));
+            obj[0] = 0x100;
+            obj[1] = 1;
+            obj[2] = 0;
+            obj[3] = 0;
+            /* [0x4007C3D0] is read through the VA->PA alias (0x8007C3D0). */
+            stl_le_p(dram + 0x7C3D0, D850_CONSOLE_OBJ);
+            memory_region_init_io(&s->console_regs, OBJECT(s),
+                                  &d850_console_reg_ops, s,
+                                  "nikon-d850.console-regs", 0x20);
+            memory_region_add_subregion_overlap(sysmem, D850_CONSOLE_TX_PA,
+                                                &s->console_regs, 1);
+            memory_region_init_io(&s->console_svc, OBJECT(s),
+                                  &d850_console_svc_ops, s,
+                                  "nikon-d850.console-svc", 4);
+            memory_region_add_subregion_overlap(sysmem, 0x8007C5D0,
+                                                &s->console_svc, 3);
+            s->console_rx = g_byte_array_new();
+            if (s->console_input) {
+                gchar *data = NULL;
+                gsize size = 0;
+                GError *err = NULL;
+
+                if (!g_file_get_contents(s->console_input, &data, &size,
+                                         &err)) {
+                    error_report("nikon-d850: cannot read console-input "
+                                 "'%s': %s", s->console_input,
+                                 err ? err->message : "unknown error");
+                    g_clear_error(&err);
+                    exit(1);
+                }
+                g_byte_array_append(s->console_rx, (const guint8 *)data, size);
+                g_free(data);
+            }
+            info_report("nikon-d850: console-min object 0x%08x stub 0x%08x, "
+                        "%u input bytes", D850_CONSOLE_OBJ, D850_CONSOLE_STUB,
+                        s->console_rx->len);
+        }
+
         if (s->bootrom_tables && (s->bootrom_tables_base & 0xfff)) {
             error_report("nikon-d850: boot-tables-base 0x%08" PRIx64
                          " must be 4 KiB aligned",
