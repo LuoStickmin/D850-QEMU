@@ -206,6 +206,10 @@ typedef struct NikonD850MachineState {
     uint32_t svc_state;
     MemoryRegion svc_mr;
     QEMUTimer *svc_timer;
+    /* Lazy console: the object/service pointers appear only when the
+     * guest PC is inside the monitor window. */
+    MemoryRegion lazy_obj;
+    MemoryRegion lazy_svc;
 } NikonD850MachineState;
 
 DECLARE_INSTANCE_CHECKER(NikonD850MachineState, NIKON_D850_MACHINE,
@@ -840,6 +844,47 @@ static void d850_bootarg_write(void *opaque, hwaddr addr, uint64_t value,
                     d850_guest_pc(), value);
     }
 }
+
+static bool d850_at_monitor(void)
+{
+    uint64_t pc = d850_guest_pc();
+
+    /* putc/getc (0x40001E..), the service wrappers (0x400286..) and the
+     * monitor itself (0x40002...).  Other code that inspects [0x4007C3D0]
+     * (registration paths at 0x400009xx, 0x400175xx) still sees 0, so the
+     * boot path is not diverted. */
+    if (pc >= 0x40001e00 && pc < 0x40001f80) {
+        return true;
+    }
+    if (pc >= 0x40028600 && pc < 0x40028800) {
+        return true;
+    }
+    return pc >= 0x40002000 && pc < 0x40003000;
+}
+
+static uint64_t d850_lazy_obj_read(void *opaque, hwaddr addr, unsigned size)
+{
+    return d850_at_monitor() ? D850_CONSOLE_OBJ : 0;
+}
+
+static uint64_t d850_lazy_svc_read(void *opaque, hwaddr addr, unsigned size)
+{
+    return d850_at_monitor() ? D850_CONSOLE_STUB : 0;
+}
+
+static const MemoryRegionOps d850_lazy_obj_ops = {
+    .read = d850_lazy_obj_read,
+    .valid.min_access_size = 4,
+    .valid.max_access_size = 4,
+    .endianness = DEVICE_LITTLE_ENDIAN,
+};
+
+static const MemoryRegionOps d850_lazy_svc_ops = {
+    .read = d850_lazy_svc_read,
+    .valid.min_access_size = 4,
+    .valid.max_access_size = 4,
+    .endianness = DEVICE_LITTLE_ENDIAN,
+};
 
 static void d850_svc_ack(void *opaque)
 {
@@ -2639,6 +2684,52 @@ static void nikon_d850_init(MachineState *machine)
          * pointers the firmware actually loads (0x4007C3D0 and 0x4007C5D0)
          * are supplied - no literal overlays, no page shadow.  Use this to
          * observe/interact without diverting the boot path. */
+        if (g_getenv("D850_CONSOLE_LAZY")) {
+            uint8_t *dram = memory_region_get_ram_ptr(&s->dram8000);
+            uint32_t *obj;
+
+            memcpy(dram + (D850_CONSOLE_STUB_PA - D850_CONSOLE_DRAM_BASE),
+                   d850_console_stub, sizeof(d850_console_stub));
+            obj = (uint32_t *)(dram +
+                               (D850_CONSOLE_OBJ_PA - D850_CONSOLE_DRAM_BASE));
+            obj[0] = 0x100;
+            obj[1] = 1;
+            obj[2] = 0;
+            obj[3] = 0;
+            memory_region_init_io(&s->lazy_obj, OBJECT(s),
+                                  &d850_lazy_obj_ops, s,
+                                  "nikon-d850.lazy-obj", 4);
+            memory_region_add_subregion_overlap(sysmem, 0x8007C3D0,
+                                                &s->lazy_obj, 5);
+            memory_region_init_io(&s->lazy_svc, OBJECT(s),
+                                  &d850_lazy_svc_ops, s,
+                                  "nikon-d850.lazy-svc", 4);
+            memory_region_add_subregion_overlap(sysmem, 0x8007C5D0,
+                                                &s->lazy_svc, 5);
+            memory_region_init_io(&s->console_regs, OBJECT(s),
+                                  &d850_console_reg_ops, s,
+                                  "nikon-d850.lazy-regs", 0x20);
+            memory_region_add_subregion_overlap(sysmem, D850_CONSOLE_TX_PA,
+                                                &s->console_regs, 1);
+            s->console_rx = g_byte_array_new();
+            if (s->console_input) {
+                gchar *data = NULL;
+                gsize size = 0;
+                GError *err = NULL;
+
+                if (g_file_get_contents(s->console_input, &data, &size,
+                                        &err)) {
+                    g_byte_array_append(s->console_rx,
+                                        (const guint8 *)data, size);
+                    g_free(data);
+                } else {
+                    g_clear_error(&err);
+                }
+            }
+            info_report("nikon-d850: lazy console armed (%u input bytes)",
+                        s->console_rx->len);
+        }
+
         if (g_getenv("D850_CONSOLE_MIN")) {
             uint8_t *dram = memory_region_get_ram_ptr(&s->dram8000);
             uint32_t *obj;
@@ -4426,6 +4517,19 @@ static void d850_monitor_console_tick(void *opaque)
     stl_le_p(dram + 0x7C5D0, 0x400F0000);
     if (!s->console_rx) {
         s->console_rx = g_byte_array_new();
+    }
+    /* Feed the scripted input now that the boot has reached the monitor. */
+    if (s->console_input && s->console_rx->len == 0) {
+        gchar *data = NULL;
+        gsize size = 0;
+        GError *err = NULL;
+
+        if (g_file_get_contents(s->console_input, &data, &size, &err)) {
+            g_byte_array_append(s->console_rx, (const guint8 *)data, size);
+            g_free(data);
+        } else {
+            g_clear_error(&err);
+        }
     }
     memory_region_init_io(&s->console_regs, OBJECT(s),
                           &d850_console_reg_ops, s,
