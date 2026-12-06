@@ -210,6 +210,12 @@ typedef struct NikonD850MachineState {
      * guest PC is inside the monitor window. */
     MemoryRegion lazy_obj;
     MemoryRegion lazy_svc;
+    MemoryRegion periph5100;
+    MemoryRegion periph5120;
+    MemoryRegion periph512d;
+    MemoryRegion periph51a0;
+    MemoryRegion periph5x;
+    MemoryRegion periph5x_b;
 } NikonD850MachineState;
 
 DECLARE_INSTANCE_CHECKER(NikonD850MachineState, NIKON_D850_MACHINE,
@@ -2844,11 +2850,59 @@ static void nikon_d850_init(MachineState *machine)
             info_report("nikon-d850: pool end 0x%08" PRIx64
                         " stored at PA 0x8007C568", s->pool_end);
         }
+        /* Z9 first-failure: the first unmodelled accesses are plain
+         * peripheral register blocks; back them with RAM so writes are
+         * visible and reads return what was written. */
+        if (g_getenv("D850_PERIPH")) {
+            memory_region_init_ram(&s->periph5100, NULL,
+                                   "nikon-d850.periph5100", 0x1000,
+                                   &error_fatal);
+            memory_region_add_subregion_overlap(sysmem, 0x51000000,
+                                                &s->periph5100, 2);
+            memory_region_init_ram(&s->periph5120, NULL,
+                                   "nikon-d850.periph5120", 0x1000,
+                                   &error_fatal);
+            memory_region_add_subregion_overlap(sysmem, 0x51200000,
+                                                &s->periph5120, 2);
+            memory_region_init_ram(&s->periph512d, NULL,
+                                   "nikon-d850.periph512d", 0x1000,
+                                   &error_fatal);
+            memory_region_add_subregion_overlap(sysmem, 0x512D0000,
+                                                &s->periph512d, 2);
+            memory_region_init_ram(&s->periph51a0, NULL,
+                                   "nikon-d850.periph51a0", 0x10000,
+                                   &error_fatal);
+            memory_region_add_subregion_overlap(sysmem, 0x51A00000,
+                                                &s->periph51a0, 2);
+            info_report("nikon-d850: peripheral blocks modelled "
+                        "(0x51000000, 0x51200000, 0x512D0000)");
+        }
+
+        /* Blanket model for the 0x51xxxxxx peripheral register space:
+         * plain RAM at low priority, so specifically modelled blocks still
+         * win.  Use with strict=on to walk the Z9 first-failure list. */
+        if (g_getenv("D850_PERIPH_BIG")) {
+            /* Leave 0x51340000-0x5134FFFF to the timer model: the probe
+             * handler already serves the free-running counter there. */
+            memory_region_init_ram(&s->periph5x, NULL,
+                                   "nikon-d850.periph5x", 0x340000,
+                                   &error_fatal);
+            memory_region_add_subregion_overlap(sysmem, 0x51000000,
+                                                &s->periph5x, 0);
+            memory_region_init_ram(&s->periph5x_b, NULL,
+                                   "nikon-d850.periph5x.b", 0xcb0000,
+                                   &error_fatal);
+            memory_region_add_subregion_overlap(sysmem, 0x51350000,
+                                                &s->periph5x_b, 0);
+            info_report("nikon-d850: 0x51xxxxxx modelled as RAM "
+                        "(0x51340000 left to the timer)");
+        }
+
         /* 0x5E0014EC is the core-release register: CPU0 sets bit23 and
          * sevs, the secondary core waits for that bit.  Model the 4 KiB
          * block as plain RAM so writes are visible to both cores. */
         memory_region_init_ram(&s->core_rel, NULL, "nikon-d850.core-rel",
-                               0x1000, &error_fatal);
+                               0x10000, &error_fatal);
         memory_region_add_subregion_overlap(sysmem, 0x5E001000,
                                             &s->core_rel, 2);
 
