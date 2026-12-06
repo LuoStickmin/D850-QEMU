@@ -200,6 +200,7 @@ typedef struct NikonD850MachineState {
     uint64_t disp_base;
     MemoryRegion disp_mr;
     uint64_t pool_cursor;
+    MemoryRegion core_rel;
 } NikonD850MachineState;
 
 DECLARE_INSTANCE_CHECKER(NikonD850MachineState, NIKON_D850_MACHINE,
@@ -2657,6 +2658,14 @@ static void nikon_d850_init(MachineState *machine)
             info_report("nikon-d850: pool end 0x%08" PRIx64
                         " stored at PA 0x8007C568", s->pool_end);
         }
+        /* 0x5E0014EC is the core-release register: CPU0 sets bit23 and
+         * sevs, the secondary core waits for that bit.  Model the 4 KiB
+         * block as plain RAM so writes are visible to both cores. */
+        memory_region_init_ram(&s->core_rel, NULL, "nikon-d850.core-rel",
+                               0x1000, &error_fatal);
+        memory_region_add_subregion_overlap(sysmem, 0x5E001000,
+                                            &s->core_rel, 2);
+
         /* The 0x800E845C/0x800E8460 words are the two-A-core MPIDR
          * rendezvous (D850 helper at 0x1037D048: mrc MPIDR, offset 4*cpuid,
          * str 1 to 0x800E845C+offset).  Faking them from the host defeats the
