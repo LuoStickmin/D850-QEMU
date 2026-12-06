@@ -201,6 +201,11 @@ typedef struct NikonD850MachineState {
     MemoryRegion disp_mr;
     uint64_t pool_cursor;
     MemoryRegion core_rel;
+    /* 0x4007C5D4 is a service-request flag: the boot writes it and polls
+     * until the service clears it.  Model a completion timer. */
+    uint32_t svc_state;
+    MemoryRegion svc_mr;
+    QEMUTimer *svc_timer;
 } NikonD850MachineState;
 
 DECLARE_INSTANCE_CHECKER(NikonD850MachineState, NIKON_D850_MACHINE,
@@ -835,6 +840,41 @@ static void d850_bootarg_write(void *opaque, hwaddr addr, uint64_t value,
                     d850_guest_pc(), value);
     }
 }
+
+static void d850_svc_ack(void *opaque)
+{
+    NikonD850MachineState *s = opaque;
+
+    s->svc_state = 0;
+}
+
+static uint64_t d850_svc_read(void *opaque, hwaddr addr, unsigned size)
+{
+    NikonD850MachineState *s = opaque;
+
+    return s->svc_state;
+}
+
+static void d850_svc_write(void *opaque, hwaddr addr, uint64_t value,
+                           unsigned size)
+{
+    NikonD850MachineState *s = opaque;
+
+    s->svc_state = value & 0xffffffffu;
+    if (s->svc_state) {
+        /* Complete the request one millisecond later (virtual clock). */
+        timer_mod(s->svc_timer,
+                  qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + 1000000);
+    }
+}
+
+static const MemoryRegionOps d850_svc_ops = {
+    .read = d850_svc_read,
+    .write = d850_svc_write,
+    .valid.min_access_size = 4,
+    .valid.max_access_size = 4,
+    .endianness = DEVICE_LITTLE_ENDIAN,
+};
 
 static uint64_t d850_pool_end_read(void *opaque, hwaddr addr, unsigned size)
 {
@@ -2665,6 +2705,15 @@ static void nikon_d850_init(MachineState *machine)
                                0x1000, &error_fatal);
         memory_region_add_subregion_overlap(sysmem, 0x5E001000,
                                             &s->core_rel, 2);
+
+        if (g_getenv("D850_SERVICE_ACK")) {
+            memory_region_init_io(&s->svc_mr, OBJECT(s), &d850_svc_ops, s,
+                                  "nikon-d850.svc", 4);
+            memory_region_add_subregion_overlap(sysmem, 0x8007C5D4,
+                                                &s->svc_mr, 4);
+            s->svc_timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, d850_svc_ack, s);
+            info_report("nikon-d850: service ack model at 0x8007C5D4");
+        }
 
         /* The 0x800E845C/0x800E8460 words are the two-A-core MPIDR
          * rendezvous (D850 helper at 0x1037D048: mrc MPIDR, offset 4*cpuid,
