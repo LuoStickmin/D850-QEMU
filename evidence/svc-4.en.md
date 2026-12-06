@@ -403,6 +403,30 @@ Next: with `-smp 2` the boot now sits at `0x1037E71x` (`str r0,[r3,#0x33c]` and
 friends, the `0x51340000` clock block), so the next first-failure is that
 clock/timer model.
 
+
+### 4.12 Wiring the console: `!ERROR! init_kernel` + `TM>` (needs the peer stub)
+
+On top of the current fixes (`D850_POOL_END` / `D850_POOL_CURSOR` /
+`D850_SERVICE_ACK`):
+
+| Config | Output |
+|---|---|
+| `console=on` + old peer stub (`D850_PEER_STUB=1`) | `!ERROR! init_kernel\r\n\r\nTM> `, 2 SVCs, sits in the monitor |
+| `console=on`, **no** stub (natural rendezvous) | uart still 1 byte; CPU0 falls to `0x00000FF0` (halt sled), QEMU exits 0 |
+| no console | uart 1 byte; CPU0 reaches putc / the `0x40028708` print service (object 0, so silent) |
+
+Notes:
+
+- **Enabling the console diverts the path** (consistent with `console-side-effects`):
+  with the stub it prints and enters the monitor; without the stub CPU1 is stuck at
+  `0x40028A90/98` (121 trace lines) and CPU0 ends at `0xFF0`;
+- so to have both the real rendezvous and visible output, CPU1's `0x40028A98` must
+  be unstuck first.
+
+Passive confirmation: without the console, the print service still receives the
+string at `0x400044E4` = `!ERROR! init_kernel` (matching the SVC trace), so the
+message itself carries no new information.
+
 ## 5. Reading
 
 - `svc #4` is a **legitimate cross-core service call**, not a missing table

@@ -383,6 +383,27 @@ D850 的静态对应（实测确认）：
 下一步：`-smp 2` 现在停在 `0x1037E71x`（`str r0,[r3,#0x33c]` 等寄存器初始化，
 与 `0x51340000` 时钟块相关），继续按 first-failure 补该时钟/定时器模型。
 
+
+### 4.12 接上 console：`!ERROR! init_kernel` + `TM>` 可见（需 peer stub）
+
+在各修复项（`D850_POOL_END` / `D850_POOL_CURSOR` / `D850_SERVICE_ACK`）之上：
+
+| 配置 | 输出 |
+|---|---|
+| `console=on` + 旧 peer stub（`D850_PEER_STUB=1`） | `!ERROR! init_kernel\r\n\r\nTM> `，2 次 SVC，停在 monitor |
+| `console=on`，**无** stub（自然 rendezvous） | uart 仍 1 字节；CPU0 落 `0x00000FF0`（halt 滑行），QEMU 以 0 退出 |
+| 无 console | uart 1 字节；CPU0 走到 putc/`0x40028708` 打印服务（对象为 0，静默） |
+
+说明：
+
+- **console 一开，路径就会被带偏**（与 `console-side-effects` 的结论一致）：
+  有 stub 时能打印并进 monitor；没有 stub 时 CPU1 卡在 `0x40028A90/98`（只有 121 条 trace），
+  CPU0 最终落到 `0xFF0`；
+- 因此要“既真实又可见”，必须先解开 **CPU1 的 `0x40028A98`**，再回来用 console 观察。
+
+被动打印确认：不接 console 时，打印服务收到的字符串仍是 `0x400044E4` 处的
+`!ERROR! init_kernel`（与 SVC 追踪一致），所以这条消息本身没有新信息。
+
 ## 5. 判断
 
 - `svc #4` 是**合法的跨核服务调用**，不是缺表（table[4] 有效）；
