@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.1.21 — 2026-12-07
+
+Documentation sync only; no behavior change.
+
+- README/README.en now state that `DFAR=0xC` is fixed by the `0x800E8464`
+  alias and that stock reaches stage-2 plus two `svc #4`.
+- The current blocker is the empty large-object allocator bin, not an
+  exception fallback or a monitor command.
+- `docs/status.md` points to the 1.1.15–1.1.20 evidence; the evidence indexes
+  no longer say the `0xC` fix is pending.
+- Next remains the heap node injection fixture or the real page-pool -> bin
+  initializer ([evidence/heap-alloc.md](evidence/heap-alloc.md)).
+
 ## 1.1.20 — 2026-12-06
 
 Allocator chain and the free-block layout.

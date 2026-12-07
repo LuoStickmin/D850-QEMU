@@ -29,7 +29,7 @@ Out of scope: CMOS/ISP/storage/UI emulation, repacking, signatures, upgrade
 containers, and any claim of natural power-on. Entry, stack and page tables are
 host-assisted and labelled as such.
 
-## Status (2026-12-04)
+## Status (2026-12-07)
 
 | Item | Status |
 | --- | --- |
@@ -37,10 +37,11 @@ host-assisted and labelled as such.
 | Image load | `b1330_131.bin` (25,671,414 B); payload base **`0x10020000`** (Fenestra base, file 0 = VA `0x10020000`) - see [evidence/bootrom-base.md](evidence/bootrom-base.md) |
 | Reset word `0x1037CBA8` | real reset handler (file `0x35CBA8`: `ldr pc` -> `msr cpsr` -> cache off); the MIDR gate passes with `midr=0x000FC0F4` (`0x410FC0F4` works too) |
 | M1: MMU/bootarg | secure `TTBR0=0x10389000`; virtual `0x400E8450` -> physical `0x800E8450`; bootarg alias added |
-| M2: T-Kernel entry | T-Kernel is located in the `0x40000000` window, but the stock path never reaches `init_kernel`: the real reset stops at the boot monitor `0x40002302`, and the monitor is an **exception fallback** |
-| **`VA 0xC` data fault (current blocker)** | first CPU0 Data Abort: PC `0x400009B4` (`ldr r0,[r5]`), DFSR `0xa0e`, DFAR `0xC` (r5=0xC). Overlays and file patches do not help: the A-core runs in the **Secure** world (CPSR `0x600000d7`, SCR=0), the walk uses `cpu-secure-memory-0`, and only **direct DRAM byte writes** are visible |
-| Single/dual core agreement | `-smp 1` and `-smp 2`, with/without the M4, and both `midr=0x410FC0F4`/`0x000FC0F4` show the same `DFAR=0xC` ([evidence/dual-core-cosim.md](evidence/dual-core-cosim.md)) |
-| Boot monitor / shell | the command table `0x4007C3B8` only holds `Help/H/0x40001FD3`; there is no `boot`/`load`/`init` command |
+| M2: T-Kernel entry | T-Kernel is located in the `0x40000000` window; stock reaches stage-2 and issues two `svc #4`, but `init_kernel` fails on an **empty large-object allocator bin**, prints the error and enters the monitor. `0x40004400` is still not reached |
+| **`VA 0xC` data fault** | fixed: `[0x400E8464]` was a null object pointer and `str r3,[r0,#0xC]` executed; always aliasing PA `0x800E8464` to `[0x8007C3D0]` removes `DFAR=0xC`. Register-level evidence: [evidence/d850-0xc.md](evidence/d850-0xc.md) |
+| **Current blocker: allocator** | heap setup/pool check is fine (~17k pages), but the large bin is empty; the free-block layout is verified and injecting one node lets alloc return `0x400EB000`, after which boot asks for the next block. See [evidence/heap-alloc.md](evidence/heap-alloc.md) |
+| Single/dual core | `-smp 2` is the stock main line: stage-2 + two SVCs. `-smp 1` is a control that stops in the payload timer init waiting for the peer |
+| Boot monitor / shell | now an explicit call after the init_kernel failure; the command table `0x4007C3B8` only holds `Help/H/0x40001FD3`; there is no `boot`/`load`/`init` command |
 | `console=on` fixture | prints `TM> Help`, but it fabricates device objects and diverts boot into a different init path; `!ERROR! init_kernel` is most likely a fixture side effect ([evidence/console-side-effects.md](evidence/console-side-effects.md)) |
 | Cold-jump matrix | `init_kernel`/`init2/3`/FirstLoad cold jumps all fail or land in the exception vectors ([evidence/entry-path-matrix.md](evidence/entry-path-matrix.md)) |
 | Unmodelled MMIO | only 6 left on the stock path: `0x51000020`, `0x51200010/14/18`, `0x512D0000`, `0x5E0014EC` |
@@ -51,11 +52,11 @@ host-assisted and labelled as such.
 | Assisted GUI cold-call | APPMENU is a menu state handler; LCD init `0x1033A3F4` is callable; still no framebuffer |
 | Real camera test | none; this prototype produces no flashable image |
 
-In one sentence: **M1 is done; T-Kernel is located but the stock path cannot enter it -
-the monitor is only an exception fallback, and the real blocker is the `VA 0xC` data
-fault in the Secure world. The next step follows the break-out route in
-[evidence/dual-core-cosim.md](evidence/dual-core-cosim.md): patch the DRAM bytes
-(page tables/runtime copy) instead of adding more overlays.**
+In one sentence: **M1 is done; the `VA 0xC` fault is fixed by the `0x800E8464`
+alias and stock reaches stage-2 plus two `svc #4`. The current blocker is the
+empty large-object allocator bin, not an exception fallback or a monitor
+command. Next: turn the node injection in [evidence/heap-alloc.md](evidence/heap-alloc.md)
+§5 into a machine fixture, or find the real page-pool -> bin initializer.**
 
 > **Base correction (2026-11-28)**: the payload base is `0x10020000`, not
 > `0x10000000`. Code addresses written `0x1035xxxx`/`0x1038xxxx` are old labels;
@@ -89,10 +90,13 @@ Run:
 python3 tools/run.py \
   --qemu /path/to/qemu-11.1.0/build/qemu-system-arm \
   --payload /path/to/b1330_131.bin \
+  --smp 2 \
   --out runs/reset --timeout 3
 ```
 
-Defaults: `payload-base=0x10020000`, `entry=0x1037CBA8`,
+Use `--smp 2` for the stock main line; `--smp 1` is only a control that stops
+in the payload timer/peer init. Defaults: `payload-base=0x10020000`,
+`entry=0x1037CBA8`,
 `flash-size=0x2000000`, CPU `cortex-a15` (add `midr=0x410FC0F4` for the real
 reset).
 
@@ -178,7 +182,7 @@ The real reset additionally has to pass the `0x1037CC0C` MIDR gate
 
 | Item | Value | Evidence |
 | --- | --- | --- |
-| CPU | 1× Cortex-A15 (`-cpu` A7/A9) | LPAE `mcrr`; A9 faults |
+| CPU | 2× Cortex-A15 on the stock main line (`--smp 2`); `--smp 1` is a control | LPAE `mcrr`; A9 faults; one CPU stops in the timer/peer init |
 | Image | `b1330_131.bin` at `0x10020000`, 32 MiB flash | vector table at file 0 = VA `0x10020000` |
 | Initial PC | `0x1037CBA8` (`--init` → `0x1037CE30`) | reset word / init entry |
 | Handler RAM | `0x40000000`, 256 KiB; optional LPAE tables | exception vectors `0x4002xxxx`, TTBR1 |

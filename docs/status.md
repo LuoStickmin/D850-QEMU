@@ -1,5 +1,15 @@
 # D850-QEMU 状态（2026-11-16，历史记录）
 
+> ⚠️ **2026-12-07 当前状态**（本节优先于下文历史记录）：
+> `VA 0xC` 已由 `0x800E8464 -> [0x8007C3D0]` 的常量 alias 修掉；
+> `-smp 2` stock 已到 stage-2 并发 2 次 `svc #4`。`init_kernel` 现在失败于
+> **allocator 大对象 bin 为空**（不是异常回退）。当前证据见
+> [../evidence/d850-0xc.md](../evidence/d850-0xc.md)、
+> [../evidence/svc-4.md](../evidence/svc-4.md)、
+> [../evidence/heap-alloc.md](../evidence/heap-alloc.md) 和
+> [../CHANGELOG.md](../CHANGELOG.md) 的 1.1.15–1.1.20。
+> 下文 §1–§6 保留为 2026-11 的历史实验记录。
+
 > ⚠️ **2026-11-30 主线更新**：M1 已完成；stock 真实 reset 只到 boot monitor
 > `0x40002302`，没有自动进入 T-Kernel。`console=on` 的 `TM> Help` 和
 > `!ERROR! init_kernel` 是**伪造设备对象**带出来的旁路，不是 stock 行为。

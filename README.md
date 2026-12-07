@@ -27,7 +27,7 @@ Nikon D850（EXPEED 5 / E5）固件研究用的 QEMU 验证原型：一个 `niko
 - 不提供签名、重打包或升级容器处理；
 - 不是自然上电启动：入口、栈、页表夹具都是主机侧辅助，结论按“辅助启动”标注。
 
-## 当前状态（2026-12-04）
+## 当前状态（2026-12-07）
 
 | 项目 | 状态 |
 | --- | --- |
@@ -35,10 +35,11 @@ Nikon D850（EXPEED 5 / E5）固件研究用的 QEMU 验证原型：一个 `niko
 | 镜像装入 | ✅ `b1330_131.bin`（25,671,414 B）；payload 基址 **`0x10020000`**（Fenestra 基址，file 0 = VA `0x10020000`），见 [evidence/bootrom-base.md](evidence/bootrom-base.md) |
 | reset 字 `0x1037CBA8` | ✅ 真 reset handler：file `0x35CBA8` = `ldr pc` → `msr cpsr` → 关 cache；MIDR gate 用 `midr=0x000FC0F4`（`0x410FC0F4` 同样能过） |
 | M1：MMU/bootarg | ✅ 安全 `TTBR0=0x10389000`；虚拟 `0x400E8450` → 物理 `0x800E8450`，已加 bootarg 别名 |
-| M2：T-Kernel 入口 | ⚠️ T-Kernel 已在 `0x40000000` 窗内定位，但 stock 路径到不了 `init_kernel`：真实 reset 停在 boot monitor `0x40002302`，而 monitor 是**异常回退** |
-| **`VA 0xC` 数据异常（当前主阻塞）** | ⚠️ 首个 CPU0 Data Abort：PC `0x400009B4`（`ldr r0,[r5]`）、DFSR `0xa0e`、DFAR `0xC`（r5=0xC 野指针）。overlay/文件补丁都无效：A-core 在 **Secure** 世界（CPSR `0x600000d7`、SCR=0），walk 走 `cpu-secure-memory-0`，只有**直接写 DRAM 字节**有效 |
-| 单核/双核一致性 | ✅ `-smp 1`/`-smp 2`、有/无 M4、`midr=0x410FC0F4`/`0x000FC0F4` 都是同一个 `DFAR=0xC`（[evidence/dual-core-cosim.md](evidence/dual-core-cosim.md)） |
-| boot monitor / shell | ⚠️ 命令表 `0x4007C3B8` 只有 `Help/H/0x40001FD3`；没有 `boot`/`load`/`init` 命令 |
+| M2：T-Kernel 入口 | ⚠️ T-Kernel 已在 `0x40000000` 窗内定位；stock 路径到 stage-2 并发 2 次 `svc #4`，但 `init_kernel` 失败于 **allocator 大对象 bin 为空**，随后主动打印错误并进 monitor，仍未进入 `0x40004400` |
+| **`VA 0xC` 数据异常** | ✅ 已修：`[0x400E8464]` 是空对象指针，代码执行 `str r3,[r0,#0xC]`；把 PA `0x800E8464` 始终 alias 到 `[0x8007C3D0]` 后 `DFAR=0xC` 消失。寄存器级证据见 [evidence/d850-0xc.md](evidence/d850-0xc.md) |
+| **当前主阻塞：allocator** | ⚠️ heap 初始化/池检查正常（~17000 页），但大 bin 链表为空；已实测空闲块格式，gdb 注入一个节点后 alloc 返回 `0x400EB000` 且 boot 继续申请下一块。见 [evidence/heap-alloc.md](evidence/heap-alloc.md) |
+| 单核/双核 | ✅ `-smp 2` 是 stock 主线：到 stage-2 + 2 次 SVC；`-smp 1` 是对照，停在 payload 的 timer 初始化段（等 peer） |
+| boot monitor / shell | ⚠️ 现在是 init_kernel 失败后主动调用；命令表 `0x4007C3B8` 只有 `Help/H/0x40001FD3`，没有 `boot`/`load`/`init` 命令 |
 | console=on 夹具 | ⚠️ 能打印 `TM> Help`，但它伪造设备对象，会把 boot 带进另一条 init 路径；`!ERROR! init_kernel` 很可能是夹具副作用（[evidence/console-side-effects.md](evidence/console-side-effects.md)） |
 | 冷跳矩阵 | ❌ `init_kernel`/`init2/3`/FirstLoad 裸跳全部失败或落异常向量（[evidence/entry-path-matrix.md](evidence/entry-path-matrix.md)） |
 | 未建模 MMIO | ✅ 当前 stock 路径只剩 6 个：`0x51000020`、`0x51200010/14/18`、`0x512D0000`、`0x5E0014EC` |
@@ -49,10 +50,10 @@ Nikon D850（EXPEED 5 / E5）固件研究用的 QEMU 验证原型：一个 `niko
 | assisted GUI 冷调用 | ⚠️ APPMENU 是菜单状态 handler；LCD init `0x1033A3F4` 可调用；仍无 framebuffer |
 | 真机验证 | ❌ 本原型不产生可刷写镜像，也没有实机记录 |
 
-一句话：**M1 已完成；T-Kernel 在窗内定位但 stock 路径进不去——monitor 只是异常回退，
-真正的阻塞是 Secure 世界里的 `VA 0xC` 数据异常。下一步按
-[evidence/dual-core-cosim.md](evidence/dual-core-cosim.md) 的破局路线，直接改 DRAM
-（页表/运行时副本），而不是继续加 overlay。**
+一句话：**M1 已完成；`VA 0xC` 已由 `0x800E8464` alias 修掉，stock 已到 stage-2 +
+2 次 `svc #4`；当前阻塞是 allocator 大对象 bin 为空，不是异常回退，也不是
+monitor 命令。下一步优先把 [evidence/heap-alloc.md](evidence/heap-alloc.md) §5
+的节点注入变成机器夹具，或找到真实的“页池 → bin”初始化函数。**
 
 > ⚠️ **基址更正（2026-11-28）**：payload 基址是 `0x10020000`，不是 `0x10000000`。
 > 本文里带 `0x1035xxxx`/`0x1038xxxx` 的**代码地址**是旧标注，一律 +`0x20000`；
@@ -87,10 +88,12 @@ overlay 只增加 `hw/arm/nikon-d850-lab.c` 和注册行，不改上游 QEMU 代
 python3 tools/run.py \
   --qemu /path/to/qemu-11.1.0/build/qemu-system-arm \
   --payload /path/to/b1330_131.bin \
+  --smp 2 \
   --out runs/d850-reset --timeout 3
 ```
 
-默认 profile：`payload-base=0x10020000`、`entry=0x1037CBA8`、
+stock 主线用 `--smp 2`；`--smp 1` 只作对照（会停在 payload 的 timer/peer
+初始化段）。默认 profile：`payload-base=0x10020000`、`entry=0x1037CBA8`、
 `flash-size=0x2000000`、CPU `cortex-a15`（真实 reset 另加
 `midr=0x410FC0F4`）。
 
@@ -176,7 +179,7 @@ boot ROM 的页表；它只证明“init 自身没有缺页表逻辑”，并把
 
 | 项目 | 取值 | 依据 |
 | --- | --- | --- |
-| CPU | 1× Cortex-A15（`-cpu` 可换 A7/A9） | init 使用 LPAE `mcrr`；A9 实测 undefined |
+| CPU | stock 主线 2× Cortex-A15（`--smp 2`）；`--smp 1` 只作对照 | init 使用 LPAE `mcrr`；A9 实测 undefined；单核停在 timer/peer 初始化 |
 | 主镜像 | `b1330_131.bin` @ `0x10020000`，flash 32 MiB | 向量表在 file 0x0 = VA `0x10020000`；见 [evidence/bootrom-base.md](evidence/bootrom-base.md) |
 | 初始 PC | `0x1037CBA8`（`--init` 改 `0x1037CE30`） | 向量表 reset 字 / init 首地址 |
 | handler RAM | `0x40000000`，可映射 256 KiB；`--e5-tables` 额外铺 LPAE 表 | 异常向量 `0x4002xxxx`、init 的 TTBR1 基址 |

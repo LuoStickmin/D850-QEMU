@@ -1,4 +1,4 @@
-# Evidence index (2026-12-04)
+# Evidence index (2026-12-07)
 
 All sessions are produced by `tools/run.py`; the firmware is a locally supplied
 `b1330_131.bin` (D850 C:1.31, SHA-256 `97E1DA12…204003`). The repository does
@@ -12,7 +12,7 @@ listed first.
 |---|---|---|
 | [heap-alloc.en.md](heap-alloc.en.md) / [中文](heap-alloc.md) | **Allocator chain and free-block layout (2026-12-06)** | heap setup is fine and the page pool has ~17k pages, but the boot never links blocks into the bins; the verified node layout is `[node-8]=end, [node]=self, [node+4]=sentinel, [node+8]/[node+0xC]=self+8`, and injecting one makes alloc return `0x400EB000` with the boot asking for more |
 | [svc-4.en.md](svc-4.en.md) / [中文](svc-4.md) | **The two `svc #4` calls (2026-12-04)** | both come from `0x400288C4 svc #4`; `[0x407033BC]=0x4007BE48`, `table[4]=0x4002915C`; the handler picks a per-core stack from MPIDR and indexes by `(r1&0x7fffffff)>>16` - a cross-core service; afterwards the monitor loop at `0x4000239E` |
-| [d850-0xc.en.md](d850-0xc.en.md) / [中文](d850-0xc.md) | **Register-level `DFAR=0xC` diagnosis (2026-12-04)** | gdb on the data-abort vector: `0x400009B8 str r3,[r0,#0xC]` with r0=`[0x400E8464]`=0; `TTBR0_S=0x80709000` (DRAM); aliasing the slot to `[0x4007C3D0]` moves DFAR to 0x8 (pending re-verification) |
+| [d850-0xc.en.md](d850-0xc.en.md) / [中文](d850-0xc.md) | **Register-level `DFAR=0xC` diagnosis (2026-12-04)** | gdb on the data-abort vector: `0x400009B8 str r3,[r0,#0xC]` with r0=`[0x400E8464]`=0; always aliasing the slot to `[0x4007C3D0]` removes `DFAR=0xC`, and stock reaches stage-2 plus two `svc #4`; the current blocker moves to [heap-alloc.en.md](heap-alloc.en.md) |
 | [console-attempt.md](console-attempt.md) / [.en](console-attempt.en.md) | **Console attempt (2026-11-29, unfinished)** | the object/stub/registers are installed and self-test fine, but the guest never reads the patched literals and the stub never runs; a DRAM copy was suspected (VA→PA is not identity) |
 | [readwatch-alias.md](readwatch-alias.md) | **Read-probe proof of the DRAM alias (2026-11-29)** | after forcing one putc, all 2905 reads hit `0x80001F28` and none hit `0x40001F28`: VA `0x40000000` → PA `0x80000000` |
 | [console-dram.md](console-dram.md) | **DRAM console + shell (2026-11-29)** | object/stub/slots moved to `0x800Fxxxx` with five literals and a device alias as MMIO; stock b1330 prints `!ERROR! init_kernel` and `TM> Help` → `Help(H)` → `TM>` |
