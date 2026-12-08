@@ -35,9 +35,11 @@ Nikon D850（EXPEED 5 / E5）固件研究用的 QEMU 验证原型：一个 `niko
 | 镜像装入 | ✅ `b1330_131.bin`（25,671,414 B）；payload 基址 **`0x10020000`**（Fenestra 基址，file 0 = VA `0x10020000`），见 [evidence/bootrom-base.md](evidence/bootrom-base.md) |
 | reset 字 `0x1037CBA8` | ✅ 真 reset handler：file `0x35CBA8` = `ldr pc` → `msr cpsr` → 关 cache；MIDR gate 用 `midr=0x000FC0F4`（`0x410FC0F4` 同样能过） |
 | M1：MMU/bootarg | ✅ 安全 `TTBR0=0x10389000`；虚拟 `0x400E8450` → 物理 `0x800E8450`，已加 bootarg 别名 |
+| WFE / rendezvous / doorbell | ⚠️ `0xE320F002` 是 WFE；`0x1037CC84` 轮询 bootpeer `0x800E845C/60`，`0x1037D088/70C` 轮询 `0x513404EC`；`D850_DOORBELL=1` 在 VA `0x512D0000` / PA `0x912D0000` 记录 doorbell 写（stock 在 `0x1037CC40` 写 0）。见 [evidence/wfe-doorbell.md](evidence/wfe-doorbell.md) |
 | M2：T-Kernel 入口 | ⚠️ T-Kernel 已在 `0x40000000` 窗内定位；stock 路径到 stage-2 并发 2 次 `svc #4`，但 `init_kernel` 失败于 **allocator 大对象 bin 为空**，随后主动打印错误并进 monitor，仍未进入 `0x40004400` |
 | **`VA 0xC` 数据异常** | ✅ 已修：`[0x400E8464]` 是空对象指针，代码执行 `str r3,[r0,#0xC]`；把 PA `0x800E8464` 始终 alias 到 `[0x8007C3D0]` 后 `DFAR=0xC` 消失。寄存器级证据见 [evidence/d850-0xc.md](evidence/d850-0xc.md) |
 | **当前主阻塞：allocator** | ⚠️ heap 初始化/池检查正常（~17000 页），但大 bin 链表为空；已实测空闲块格式，gdb 注入一个节点后 alloc 返回 `0x400EB000` 且 boot 继续申请下一块。见 [evidence/heap-alloc.md](evidence/heap-alloc.md) |
+| heap fixture 结果 | ⚠️ 同时补 `0x400EA060/064` 后，`0x400141A6` 的 `alloc(0x2FF0)` 返回 `0x4010B000`；错误从 `init_kernel` 推进到 `!ERROR! start_system`；`0x4001F406 -> 0x4000E6A6` 的 flags 检查因 `[input+4]=0x4010DDE4` 返回 `0xFFF50000`。见 [evidence/heap-fixture.md](evidence/heap-fixture.md) |
 | 单核/双核 | ✅ `-smp 2` 是 stock 主线：到 stage-2 + 2 次 SVC；`-smp 1` 是对照，停在 payload 的 timer 初始化段（等 peer） |
 | boot monitor / shell | ⚠️ 现在是 init_kernel 失败后主动调用；命令表 `0x4007C3B8` 只有 `Help/H/0x40001FD3`，没有 `boot`/`load`/`init` 命令 |
 | console=on 夹具 | ⚠️ 能打印 `TM> Help`，但它伪造设备对象，会把 boot 带进另一条 init 路径；`!ERROR! init_kernel` 很可能是夹具副作用（[evidence/console-side-effects.md](evidence/console-side-effects.md)） |

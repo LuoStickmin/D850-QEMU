@@ -1,5 +1,63 @@
 # Changelog
 
+## 1.1.26 — 2026-12-08
+
+Locate the 0xFFF50000 origin in start_system.
+
+- `0x4001F406` calls `0x4000E6A6`, which returns the error.
+- At `0x4000E6AC` the flags check `bics r0,#0xC1` fails because
+  `[input+4] = 0x4010DDE4`, so it returns the constant `0xFFF50000`.
+- The input struct is at `0x4010DE38`; the next question is why its +4 flags
+  word holds a pointer-like value.
+- Evidence: [evidence/heap-fixture.md](evidence/heap-fixture.md).
+
+## 1.1.25 — 2026-12-08
+
+Refine the start_system failure trace.
+
+- `0x40019166` calls `0x40021416` (returns 0), then `0x4001F336`.
+- `0x4001F336` passes `0x4001F378` with r0=5 but its later path returns
+  `0xFFF50000`; that is the value seen at start_system's `0x400043F8`.
+- The next target is the `0x4001F336` tail, not heap or init_kernel.
+- Evidence: [evidence/heap-fixture.md](evidence/heap-fixture.md).
+
+## 1.1.24 — 2026-12-07
+
+Heap fixture reaches init_kernel and exposes the start_system failure.
+
+- Serving both `0x400EA060` and `0x400EA064` lets alloc(0x2FF0) at
+  `0x400141A6` return `0x4010B000`; serving only the large head left `r0=0`.
+- The error string is now `!ERROR! start_system` at `0x4000451C`, not
+  `init_kernel`.
+- start_system's first check fails at `0x400043F8`: `0x40019166` returns
+  `0xFFF50000` (via `0x40021416`).
+- Evidence: [evidence/heap-fixture.md](evidence/heap-fixture.md).
+
+## 1.1.23 — 2026-12-07
+
+Add a read-triggered heap fixture at the large-bin head.
+
+- Replace the too-early machine-init node poke with a `0x800EA064` read overlay.
+- The first read builds/serves node `0x400EB000`, the second serves
+  `0x400FC000`, then returns the sentinel.
+- Logs confirm `heap fixture serve 0x400eb000` and allocator path
+  `0x40018a64`; the run still ends in the init_kernel error path and monitor.
+- Evidence: [evidence/heap-fixture.md](evidence/heap-fixture.md).
+
+## 1.1.22 — 2026-12-07
+
+Apply the WFE / rendezvous / doorbell corrections on D850.
+
+- Decode `0xE320F002` as WFE; D850 has 11 occurrences.
+- `0x1037CC84` WFE polls the bootpeer words `0x800E845C/60`, not D7500's
+  `0x800E7A8C`.
+- `0x1037D088`/`0x1037D70C` WFE poll service bits at `0x513404EC`.
+- Add `D850_DOORBELL=1`, a doorbell register at VA `0x512D0000` / PA
+  `0x912D0000`; stock writes 0 at `0x1037CC40`.
+- Fix the `poolend` property accessor signatures so the latest tree builds on
+  QEMU 11.1.0.
+- Evidence: [evidence/wfe-doorbell.md](evidence/wfe-doorbell.md).
+
 ## 1.1.21 — 2026-12-07
 
 Documentation sync only; no behavior change.

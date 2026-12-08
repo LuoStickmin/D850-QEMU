@@ -213,6 +213,12 @@ typedef struct NikonD850MachineState {
     MemoryRegion periph5100;
     MemoryRegion periph5120;
     MemoryRegion periph512d;
+    MemoryRegion doorbell;
+    MemoryRegion doorbell_va;
+    uint32_t doorbell_value;
+    MemoryRegion heap_fixture;
+    MemoryRegion heap_fixture_small;
+    unsigned heap_fixture_reads;
     MemoryRegion periph51a0;
     MemoryRegion periph5x;
     MemoryRegion periph5x_b;
@@ -258,6 +264,81 @@ static bool d850_pc_in_a1010(NikonD850MachineState *s)
  * address is not lost -- and the run is stopped instead of letting the guest
  * continue into an exception handler that could look like a clean return.
  */
+static uint64_t d850_doorbell_read(void *opaque, hwaddr addr, unsigned size)
+{
+    NikonD850MachineState *s = opaque;
+
+    return addr == 0 ? s->doorbell_value : 0;
+}
+
+static void d850_doorbell_write(void *opaque, hwaddr addr, uint64_t value,
+                                unsigned size)
+{
+    NikonD850MachineState *s = opaque;
+
+    if (addr == 0) {
+        s->doorbell_value = value;
+        info_report("d850-doorbell: pc=0x%08" PRIx64
+                    " wr value=0x%08" PRIx64, d850_guest_pc(), value);
+    }
+}
+
+static const MemoryRegionOps d850_doorbell_ops = {
+    .read = d850_doorbell_read,
+    .write = d850_doorbell_write,
+    .endianness = DEVICE_LITTLE_ENDIAN,
+    .valid.min_access_size = 1,
+    .valid.max_access_size = 4,
+    .impl.min_access_size = 1,
+    .impl.max_access_size = 4,
+};
+
+static void d850_heap_node(NikonD850MachineState *s, uint32_t node,
+                           uint32_t end)
+{
+    uint8_t *dram = memory_region_get_ram_ptr(&s->dram8000);
+
+    stl_le_p(dram + node - 0x40000000 - 8, end);
+    stl_le_p(dram + node - 0x40000000, node);
+    stl_le_p(dram + node - 0x40000000 + 4, 0x400EA060);
+    stl_le_p(dram + node - 0x40000000 + 8, node + 8);
+    stl_le_p(dram + node - 0x40000000 + 0xC, node + 8);
+}
+
+static uint64_t d850_heap_fixture_read(void *opaque, hwaddr addr,
+                                       unsigned size)
+{
+    NikonD850MachineState *s = opaque;
+
+    if (addr != 0) {
+        return 0;
+    }
+    if (s->heap_fixture_reads < 16) {
+        uint32_t node = 0x400EB000 + s->heap_fixture_reads * 0x20000;
+
+        d850_heap_node(s, node, node + 0x10000);
+        s->heap_fixture_reads++;
+        info_report("nikon-d850: heap fixture serve 0x%08x", node);
+        return node;
+    }
+    return 0x400EA060;
+}
+
+static void d850_heap_fixture_write(void *opaque, hwaddr addr, uint64_t value,
+                                    unsigned size)
+{
+}
+
+static const MemoryRegionOps d850_heap_fixture_ops = {
+    .read = d850_heap_fixture_read,
+    .write = d850_heap_fixture_write,
+    .endianness = DEVICE_LITTLE_ENDIAN,
+    .valid.min_access_size = 1,
+    .valid.max_access_size = 4,
+    .impl.min_access_size = 1,
+    .impl.max_access_size = 4,
+};
+
 static uint64_t d850_probe_read(void *opaque, hwaddr addr, unsigned size)
 {
     NikonD850MachineState *s = opaque;
@@ -1798,17 +1879,26 @@ static void nikon_d850_set_console_input(Object *obj, const char *value,
     s->console_input = g_strdup(value);
 }
 
-static uint64_t nikon_d850_get_pool_end(Object *obj, Error **errp)
+static void nikon_d850_get_pool_end(Object *obj, Visitor *v,
+                                    const char *name, void *opaque,
+                                    Error **errp)
 {
     NikonD850MachineState *s = NIKON_D850_MACHINE(obj);
+    uint64_t value = s->pool_end;
 
-    return s->pool_end;
+    visit_type_uint64(v, name, &value, errp);
 }
 
-static void nikon_d850_set_pool_end(Object *obj, uint64_t value, Error **errp)
+static void nikon_d850_set_pool_end(Object *obj, Visitor *v,
+                                    const char *name, void *opaque,
+                                    Error **errp)
 {
     NikonD850MachineState *s = NIKON_D850_MACHINE(obj);
+    uint64_t value;
 
+    if (!visit_type_uint64(v, name, &value, errp)) {
+        return;
+    }
     s->pool_end = value;
 }
 
@@ -2836,19 +2926,21 @@ static void nikon_d850_init(MachineState *machine)
             info_report("nikon-d850: 0xFFD70000 serves 0x%08" PRIx64,
                         s->disp_base);
         }
-        /* FIXTURE (not a model): link one big free block into the large-bin
-         * list so the boot's first malloc can succeed and we can observe the
-         * next stage.  Node layout: [node-8]=end, [node]=next-small,
-         * [node+4]=next-large; the head at 0x400EA060 terminates the list. */
+        /* FIXTURE (not a model): the head at 0x400EA064 is read after heap
+         * init has built the empty bins, so serve the test nodes lazily
+         * instead of writing them before the guest clears the heap. */
         if (g_getenv("D850_HEAP_FIXTURE")) {
-            uint8_t *dram = memory_region_get_ram_ptr(&s->dram8000);
-            uint32_t node = 0x400F0000;
-            stl_le_p(dram + 0xF0000 - 8, node + 0x100000);
-            stl_le_p(dram + 0xF0000, 0);
-            stl_le_p(dram + 0xF0000 + 4, 0x400EA060);
-            stl_le_p(dram + 0xEA064, node);
-            info_report("nikon-d850: heap fixture block at 0x%08x size 0x100000",
-                        node);
+            memory_region_init_io(&s->heap_fixture, OBJECT(s),
+                                  &d850_heap_fixture_ops, s,
+                                  "nikon-d850.heap-fixture", 4);
+            memory_region_add_subregion_overlap(sysmem, 0x800EA064,
+                                                &s->heap_fixture, 3);
+            memory_region_init_alias(&s->heap_fixture_small, OBJECT(s),
+                                     "nikon-d850.heap-fixture-small",
+                                     &s->heap_fixture, 0, 4);
+            memory_region_add_subregion_overlap(sysmem, 0x800EA060,
+                                                &s->heap_fixture_small, 3);
+            info_report("nikon-d850: heap fixture at large-bin head");
         }
         if (s->pool_cursor) {
             stl_le_p((uint8_t *)memory_region_get_ram_ptr(&s->dram8000) +
@@ -2867,6 +2959,20 @@ static void nikon_d850_init(MachineState *machine)
         /* Z9 first-failure: the first unmodelled accesses are plain
          * peripheral register blocks; back them with RAM so writes are
          * visible and reads return what was written. */
+        if (g_getenv("D850_DOORBELL")) {
+            memory_region_init_io(&s->doorbell, OBJECT(s),
+                                  &d850_doorbell_ops, s,
+                                  "nikon-d850.doorbell", 0x1000);
+            memory_region_add_subregion_overlap(sysmem, 0x912D0000,
+                                                &s->doorbell, 3);
+            memory_region_init_alias(&s->doorbell_va, OBJECT(s),
+                                     "nikon-d850.doorbell-va",
+                                     &s->doorbell, 0, 0x1000);
+            memory_region_add_subregion_overlap(sysmem, 0x512D0000,
+                                                &s->doorbell_va, 3);
+            info_report("nikon-d850: doorbell at VA 0x512d0000 / PA 0x912d0000");
+        }
+
         if (g_getenv("D850_PERIPH")) {
             memory_region_init_ram(&s->periph5100, NULL,
                                    "nikon-d850.periph5100", 0x1000,
