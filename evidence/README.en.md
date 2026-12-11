@@ -10,7 +10,7 @@ listed first.
 
 | File | What it is | Key result |
 |---|---|---|
-| [heap-fixture.md](heap-fixture.md) | **Read-triggered heap fixture (2026-12-07)** | `0x800EA064` read serves `0x400EB000`; allocator `0x40018A64` is hit, but the run still ends in the init_kernel error path and monitor |
+| [heap-fixture.md](heap-fixture.md) | **Heap fixture and allocator progress (2026-12-12)** | 8 safe nodes make `alloc(0x2FF0)` return `0x400EF000` and the `0x4B0` service allocation pass; the second `0x1FF0` fails in CPU0's `0x40018A2A/0x400190xx` traversal; both fresh-node and replay fixtures are invalid |
 | [wfe-doorbell.md](wfe-doorbell.md) | **WFE / rendezvous / doorbell correction (2026-12-07)** | `0xE320F002` is WFE; `0x1037CC84` polls bootpeer `0x800E845C/60`, `0x1037D088/70C` poll `0x513404EC`; the `0x512D0000` doorbell is written 0 at `0x1037CC40` |
 | [heap-alloc.en.md](heap-alloc.en.md) / [中文](heap-alloc.md) | **Allocator chain and free-block layout (2026-12-06)** | heap setup is fine and the page pool has ~17k pages, but the boot never links blocks into the bins; the verified node layout is `[node-8]=end, [node]=self, [node+4]=sentinel, [node+8]/[node+0xC]=self+8`, and injecting one makes alloc return `0x400EB000` with the boot asking for more |
 | [svc-4.en.md](svc-4.en.md) / [中文](svc-4.md) | **The two `svc #4` calls (2026-12-04)** | both come from `0x400288C4 svc #4`; `[0x407033BC]=0x4007BE48`, `table[4]=0x4002915C`; the handler picks a per-core stack from MPIDR and indexes by `(r1&0x7fffffff)>>16` - a cross-core service; afterwards the monitor loop at `0x4000239E` |

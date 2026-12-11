@@ -313,10 +313,10 @@ static uint64_t d850_heap_fixture_read(void *opaque, hwaddr addr,
     if (addr != 0) {
         return 0;
     }
-    if (s->heap_fixture_reads < 16) {
-        uint32_t node = 0x400EB000 + s->heap_fixture_reads * 0x20000;
+    if (s->heap_fixture_reads < 8) {
+        uint32_t node = 0x400EB000 + s->heap_fixture_reads * 0x4000;
 
-        d850_heap_node(s, node, node + 0x10000);
+        d850_heap_node(s, node, node + 0x4000);
         s->heap_fixture_reads++;
         info_report("nikon-d850: heap fixture serve 0x%08x", node);
         return node;

@@ -1,13 +1,14 @@
 # D850-QEMU 状态（2026-11-16，历史记录）
 
-> ⚠️ **2026-12-07 当前状态**（本节优先于下文历史记录）：
+> ⚠️ **2026-12-12 当前状态**（本节优先于下文历史记录）：
 > `VA 0xC` 已由 `0x800E8464 -> [0x8007C3D0]` 的常量 alias 修掉；
-> `-smp 2` stock 已到 stage-2 并发 2 次 `svc #4`。`init_kernel` 现在失败于
-> **allocator 大对象 bin 为空**（不是异常回退）。当前证据见
-> [../evidence/d850-0xc.md](../evidence/d850-0xc.md)、
+> `-smp 2` stock 已到 stage-2 并发 2 次 `svc #4`。`D850_HEAP_FIXTURE=1`
+> 已把 `init_kernel` 推进到 `start_system`，但第二次
+> `0x400141A6 alloc(0x1FF0)` 在 CPU0 的 allocator bin 遍历中失败。
+> 当前证据见 [../evidence/d850-0xc.md](../evidence/d850-0xc.md)、
 > [../evidence/svc-4.md](../evidence/svc-4.md)、
-> [../evidence/heap-alloc.md](../evidence/heap-alloc.md) 和
-> [../CHANGELOG.md](../CHANGELOG.md) 的 1.1.15–1.1.20。
+> [../evidence/heap-fixture.md](../evidence/heap-fixture.md) 和
+> [../CHANGELOG.md](../CHANGELOG.md) 的 1.1.15–1.1.32。
 > 下文 §1–§6 保留为 2026-11 的历史实验记录。
 
 > ⚠️ **2026-11-30 主线更新**：M1 已完成；stock 真实 reset 只到 boot monitor

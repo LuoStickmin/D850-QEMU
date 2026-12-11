@@ -8,7 +8,7 @@
 
 | 文件 | 内容 | 关键结果 |
 |---|---|---|
-| [heap-fixture.md](heap-fixture.md) | **读触发 heap fixture（2026-12-07）** | 在 `0x800EA064` 读触发，首次 serve `0x400EB000`；allocator `0x40018A64` 命中，但 boot 仍从 init_kernel 错误路径进 monitor |
+| [heap-fixture.md](heap-fixture.md) | **heap fixture 与 allocator 推进（2026-12-12）** | 8 个安全节点让 `alloc(0x2FF0)` 返回 `0x400EF000`，服务表 `0x4B0` 可通过；第二次 `0x1FF0` 在 CPU0 的 `0x40018A2A/0x400190xx` 遍历中失败；fresh-node/replay 两种 fixture 均无效 |
 | [wfe-doorbell.md](wfe-doorbell.md) | **WFE / rendezvous / doorbell 纠正（2026-12-07）** | D850 三处 WFE：`0x1037CC84` 轮询 bootpeer `0x800E845C/60`，`0x1037D088/70C` 轮询 `0x513404EC` 服务位；`0x512D0000` doorbell 在 `0x1037CC40` 被写 0；三者分开 |
 | [heap-alloc.md](heap-alloc.md) / [.en](heap-alloc.en.md) | **分配器链路与空闲块格式（2026-12-06）** | heap 初始化正常、页池 ~17000 页，但 boot 从不把块挂进 bin；实测节点格式 `[node-8]=end, [node]=self, [node+4]=sentinel, [node+8]/[node+0xC]=self+8`，注入后 alloc 返回 `0x400EB000` 且 boot 继续申请下一块 |
 | [svc-4.md](svc-4.md) / [.en](svc-4.en.md) | **两次 `svc #4` 的来源与分派（2026-12-04）** | 两次都来自 `0x400288C4 svc #4`；`[0x407033BC]=0x4007BE48`，`table[4]=0x4002915C`；handler 按 MPIDR 选每核栈、按 `(r1&0x7fffffff)>>16` 查表——是跨核服务调用；之后回到 monitor 循环 `0x4000239E` |

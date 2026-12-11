@@ -1,5 +1,84 @@
 # Changelog
 
+## 1.1.33 — 2026-12-12
+
+Documentation sync for the current allocator blocker.
+
+- README/README.en: heap fixture reaches start_system; the second
+  `0x400141A6 alloc(0x1FF0)` fails on CPU0.
+- Record that fresh-node-per-read and same-node replay are both invalid; the
+  next step is a real bin/page-pool/splitting model.
+- docs/status and evidence indexes point at 1.1.15-1.1.32.
+- No behavior change.
+
+## 1.1.32 — 2026-12-12
+
+Rule out both simple fixture replay strategies.
+
+- A fresh node on every head read exhausts after 8-16 reads even though the
+  allocator is still traversing.
+- Returning the same node on every read instead causes 6536 exceptions and
+  execution at 0x00000FD4..0x1000.
+- The fixture must track guest writes to the head and model block removal/
+  splitting; read counting alone is invalid.
+- Evidence: [evidence/heap-fixture.md](evidence/heap-fixture.md).
+
+## 1.1.31 — 2026-12-12
+
+Confirm the 0x1FF0 allocation path runs on CPU0.
+
+- Exhaustion logging reports `cpu=0` at `0x40018A2A` and later
+  `0x4001908E/0x400190FE/0x4001910A` bin traversal.
+- Extending the fixture to 16 arbitrary nodes still exhausts in the same
+  allocator paths and never produces a second successful 0x400141AA.
+- This is not a node-count problem; the real bin/page-pool structure is next.
+- Evidence: [evidence/heap-fixture.md](evidence/heap-fixture.md).
+
+## 1.1.30 — 2026-12-11
+
+Withdraw the "second 0x1FF0 malloc" interpretation.
+
+- `LR=0x4001B398` follows `bl 0x4002DD1C`, which is an atomic decrement,
+  not an allocator.
+- The second 0x400141AA hit therefore needs CPU/context confirmation first.
+- `-smp 1` never reaches stage-2 and has zero 0x400141AA hits, so this is a
+  dual-core path.
+- Next: CPU-aware breakpoint/log before deciding on any allocator change.
+- Evidence: [evidence/heap-fixture.md](evidence/heap-fixture.md).
+
+## 1.1.29 — 2026-12-10
+
+The service allocation can pass, exposing the next 0x1FF0 allocation.
+
+- Add two safe 0x1000 nodes at 0x4010B000/0x4010C000.
+- `0x40018EB2(0x3C,0x14)` then returns nonzero and `0x4001F440` is 0.
+- The second `0x400141A6` alloc now fails: `r0=0`, `r7=0x1FF0`.
+- A further 0x4010E000 node causes an abnormal path, so arbitrary nodes are
+  not the answer; the next step is the real bin/page-pool path for 0x1FF0.
+- Evidence: [evidence/heap-fixture.md](evidence/heap-fixture.md).
+
+## 1.1.28 — 2026-12-09
+
+Trace the next failure, 0xFFDF0000, to another allocation.
+
+- `0x40012F04` reaches `0x40012FB2 bl 0x40018EB2`.
+- When that allocator returns 0, `0x40012FBC` loads `0xFFDF0000`.
+- This is a second allocation path, not the flags check.
+- Next: record `[input+0x1c]`, `[0x4007C6CC]`, and the allocator parameters.
+- Evidence: [evidence/heap-fixture.md](evidence/heap-fixture.md).
+
+## 1.1.27 — 2026-12-08
+
+Fix the heap fixture's stack overlap; start_system flags now pass.
+
+- 16 nodes at 0x20000 spacing reached 0x4010D000 and overwrote the stack at
+  0x4010DE30; r7's saved slot became 0x4010DDE4 and the 0xC1 flags check failed.
+- Use 8 nodes at 0x4000 spacing (last end 0x4010B000), below the stack.
+- After the fix: alloc(0x2FF0) returns 0x400EF000, 0x4000E6A6 passes, and
+  the FFF50000 start_system error disappears.
+- The next failure is 0xFFDF0000 from `0x40012F04` at `0x4001F440`.
+- Evidence: [evidence/heap-fixture.md](evidence/heap-fixture.md).
+
 ## 1.1.26 — 2026-12-08
 
 Locate the 0xFFF50000 origin in start_system.
