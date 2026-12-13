@@ -448,6 +448,25 @@ exceptions = 6536
 
 这需要把 fixture 从“读计数”改成“head 写状态机”。
 
+### 7.10 head 读取地址确认（2026-12-13）
+
+给 fixture 读入口加无条件探针后，实际访问是：
+
+```text
+heap fixture read addr=0x0 size=4 cpu=0
+```
+
+并且每次读都命中同一个 offset 0，随后 serve 新节点。
+
+说明：
+
+- allocator 确实走到 fixture；
+- 读是 4 字节、CPU0；
+- 当前 small/large head 共用同一个 4 字节 alias，**无法区分两个 head**；
+- 之前把 region 改成 8 字节的尝试没有命中，需要改用两个独立
+  4 字节 MemoryRegion（0x800EA060 和 0x800EA064），而不是一个 8 字节区。
+
+
 
 
 

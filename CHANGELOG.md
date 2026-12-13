@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.1.34 — 2026-12-13
+
+Confirm the heap fixture's actual head read.
+
+- The read callback sees `addr=0x0 size=4 cpu=0` every time.
+- Small/large heads currently share the same 4-byte alias, so the fixture
+  cannot distinguish them.
+- The next implementation must use two independent 4-byte MemoryRegions at
+  0x800EA060 and 0x800EA064, not one 8-byte region.
+- Evidence: [evidence/heap-fixture.md](evidence/heap-fixture.md).
+
 ## 1.1.33 — 2026-12-12
 
 Documentation sync for the current allocator blocker.
