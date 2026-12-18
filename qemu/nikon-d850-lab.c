@@ -219,6 +219,15 @@ typedef struct NikonD850MachineState {
     MemoryRegion heap_fixture;
     MemoryRegion heap_fixture_small;
     unsigned heap_fixture_reads;
+    uint32_t heap_small_head;
+    uint32_t heap_large_head;
+    bool heap_small_live;
+    bool heap_large_live;
+    unsigned heap_fixture_node_index;
+    MemoryRegion svc_table_probe;
+    unsigned svc_table_probe_logs;
+    MemoryRegion svc_hdr_probe;
+    unsigned svc_hdr_probe_logs;
     MemoryRegion periph51a0;
     MemoryRegion periph5x;
     MemoryRegion periph5x_b;
@@ -305,33 +314,201 @@ static void d850_heap_node(NikonD850MachineState *s, uint32_t node,
     stl_le_p(dram + node - 0x40000000 + 0xC, node + 8);
 }
 
-static uint64_t d850_heap_fixture_read(void *opaque, hwaddr addr,
-                                       unsigned size)
+static uint32_t d850_heap_fixture_next(NikonD850MachineState *s)
 {
-    NikonD850MachineState *s = opaque;
+    uint32_t node;
 
-    if (addr != 0) {
+    if (s->heap_fixture_node_index >= 8) {
         return 0;
     }
-    if (s->heap_fixture_reads < 8) {
-        uint32_t node = 0x400EB000 + s->heap_fixture_reads * 0x4000;
-
-        d850_heap_node(s, node, node + 0x4000);
-        s->heap_fixture_reads++;
-        info_report("nikon-d850: heap fixture serve 0x%08x", node);
-        return node;
-    }
-    return 0x400EA060;
+    node = 0x400EB000 + s->heap_fixture_node_index * 0x4000;
+    s->heap_fixture_node_index++;
+    d850_heap_node(s, node, node + 0x4000);
+    info_report("nikon-d850: heap fixture serve 0x%08x", node);
+    return node;
 }
 
-static void d850_heap_fixture_write(void *opaque, hwaddr addr, uint64_t value,
-                                    unsigned size)
+static uint64_t d850_heap_head_read(NikonD850MachineState *s, hwaddr addr,
+                                    unsigned size, bool large)
 {
+    uint32_t *head = large ? &s->heap_large_head : &s->heap_small_head;
+    bool *live = large ? &s->heap_large_live : &s->heap_small_live;
+    uint32_t sentinel = 0x400EA060;
+
+    if (!*live) {
+        uint32_t node = d850_heap_fixture_next(s);
+
+        if (!node) {
+            return sentinel;
+        }
+        *head = node;
+        *live = true;
+    }
+    info_report("heap %s head read addr=0x%" HWADDR_PRIx
+                " size=%u head=0x%08x cpu=%u",
+                large ? "large" : "small", addr, size, *head,
+                current_cpu ? current_cpu->cpu_index : 99u);
+    return *head;
 }
 
-static const MemoryRegionOps d850_heap_fixture_ops = {
-    .read = d850_heap_fixture_read,
-    .write = d850_heap_fixture_write,
+static uint64_t d850_heap_small_read(void *opaque, hwaddr addr, unsigned size)
+{
+    return d850_heap_head_read(opaque, addr, size, false);
+}
+
+static uint64_t d850_heap_large_read(void *opaque, hwaddr addr, unsigned size)
+{
+    return d850_heap_head_read(opaque, addr, size, true);
+}
+
+static void d850_heap_head_write(NikonD850MachineState *s, hwaddr addr,
+                                 uint64_t value, unsigned size, bool large)
+{
+    uint32_t *head = large ? &s->heap_large_head : &s->heap_small_head;
+    bool *live = large ? &s->heap_large_live : &s->heap_small_live;
+
+    info_report("heap %s head write addr=0x%" HWADDR_PRIx
+                " size=%u value=0x%08" PRIx64 " cpu=%u",
+                large ? "large" : "small", addr, size, value,
+                current_cpu ? current_cpu->cpu_index : 99u);
+    if (value == 0 || value == 0x400EA060 || value == 0x400EA064) {
+        *head = 0;
+        *live = false;
+    } else {
+        *head = (uint32_t)value;
+        *live = true;
+    }
+}
+
+static void d850_heap_small_write(void *opaque, hwaddr addr, uint64_t value,
+                                  unsigned size)
+{
+    d850_heap_head_write(opaque, addr, value, size, false);
+}
+
+static void d850_heap_large_write(void *opaque, hwaddr addr, uint64_t value,
+                                  unsigned size)
+{
+    d850_heap_head_write(opaque, addr, value, size, true);
+}
+
+static const MemoryRegionOps d850_heap_small_ops = {
+    .read = d850_heap_small_read,
+    .write = d850_heap_small_write,
+    .endianness = DEVICE_LITTLE_ENDIAN,
+    .valid.min_access_size = 1,
+    .valid.max_access_size = 4,
+    .impl.min_access_size = 1,
+    .impl.max_access_size = 4,
+};
+
+static const MemoryRegionOps d850_heap_large_ops = {
+    .read = d850_heap_large_read,
+    .write = d850_heap_large_write,
+    .endianness = DEVICE_LITTLE_ENDIAN,
+    .valid.min_access_size = 1,
+    .valid.max_access_size = 4,
+    .impl.min_access_size = 1,
+    .impl.max_access_size = 4,
+};
+
+static uint64_t d850_svc_table_read(void *opaque, hwaddr addr, unsigned size)
+{
+    NikonD850MachineState *s = opaque;
+    uint8_t *dram = memory_region_get_ram_ptr(&s->dram8000);
+    uint64_t value = 0;
+
+    if (size <= sizeof(value)) {
+        memcpy(&value, dram + 0xF6CB0 + addr, size);
+    }
+    if (addr >= 0x9C0 && addr < 0xA00 && s->svc_table_probe_logs++ < 200) {
+        info_report("svc table read addr=0x%08" PRIx64
+                    " va=0x%08" PRIx64 " value=0x%08" PRIx64
+                    " size=%u pc=0x%08" PRIx64 " cpu=%u",
+                    0x400F6CB0ULL + addr, 0x400F6CB0ULL + addr, value, size,
+                    d850_guest_pc(),
+                    current_cpu ? current_cpu->cpu_index : 99u);
+    }
+    return value;
+}
+
+static void d850_svc_table_write(void *opaque, hwaddr addr, uint64_t value,
+                                 unsigned size)
+{
+    NikonD850MachineState *s = opaque;
+    uint8_t *dram = memory_region_get_ram_ptr(&s->dram8000);
+
+    if (size <= sizeof(value)) {
+        memcpy(dram + 0xF6CB0 + addr, &value, size);
+    }
+    if (addr >= 0x9C0 && addr < 0xA00 && s->svc_table_probe_logs++ < 200) {
+        info_report("svc table write addr=0x%08" PRIx64
+                    " va=0x%08" PRIx64 " value=0x%08" PRIx64
+                    " size=%u pc=0x%08" PRIx64 " cpu=%u",
+                    0x400F6CB0ULL + addr, 0x400F6CB0ULL + addr, value, size,
+                    d850_guest_pc(),
+                    current_cpu ? current_cpu->cpu_index : 99u);
+    }
+}
+
+static const MemoryRegionOps d850_svc_table_ops = {
+    .read = d850_svc_table_read,
+    .write = d850_svc_table_write,
+    .endianness = DEVICE_LITTLE_ENDIAN,
+    .valid.min_access_size = 1,
+    .valid.max_access_size = 4,
+    .impl.min_access_size = 1,
+    .impl.max_access_size = 4,
+};
+
+static uint64_t d850_svc_hdr_read(void *opaque, hwaddr addr, unsigned size)
+{
+    NikonD850MachineState *s = opaque;
+    uint8_t *dram = memory_region_get_ram_ptr(&s->dram8000);
+    uint64_t value = 0;
+
+    if (size <= sizeof(value)) {
+        memcpy(&value, dram + 0x7C6E8 + addr, size);
+    }
+    if (addr == 8 && current_cpu &&
+        (uint32_t)ARM_CPU(current_cpu)->env.regs[0] == 0x28 &&
+        s->svc_hdr_probe_logs++ < 200) {
+        info_report("svc hdr read addr=0x%08" PRIx64
+                    " va=0x%08" PRIx64 " value=0x%08" PRIx64
+                    " size=%u pc=0x%08" PRIx64 " cpu=%u r0=0x%08x r4=0x%08x",
+                    0x4007C6E8ULL + addr, 0x4007C6E8ULL + addr, value, size,
+                    d850_guest_pc(),
+                    current_cpu ? current_cpu->cpu_index : 99u,
+                    current_cpu ? (uint32_t)ARM_CPU(current_cpu)->env.regs[0] : 0,
+                    current_cpu ? (uint32_t)ARM_CPU(current_cpu)->env.regs[4] : 0);
+    }
+    return value;
+}
+
+static void d850_svc_hdr_write(void *opaque, hwaddr addr, uint64_t value,
+                               unsigned size)
+{
+    NikonD850MachineState *s = opaque;
+    uint8_t *dram = memory_region_get_ram_ptr(&s->dram8000);
+
+    if (size <= sizeof(value)) {
+        memcpy(dram + 0x7C6E8 + addr, &value, size);
+    }
+    if (addr == 8 && current_cpu &&
+        (uint32_t)ARM_CPU(current_cpu)->env.regs[0] == 0x28 &&
+        s->svc_hdr_probe_logs++ < 200) {
+        info_report("svc hdr write addr=0x%08" PRIx64
+                    " va=0x%08" PRIx64 " value=0x%08" PRIx64
+                    " size=%u pc=0x%08" PRIx64 " cpu=%u",
+                    0x4007C6E8ULL + addr, 0x4007C6E8ULL + addr, value, size,
+                    d850_guest_pc(),
+                    current_cpu ? current_cpu->cpu_index : 99u);
+    }
+}
+
+static const MemoryRegionOps d850_svc_hdr_ops = {
+    .read = d850_svc_hdr_read,
+    .write = d850_svc_hdr_write,
     .endianness = DEVICE_LITTLE_ENDIAN,
     .valid.min_access_size = 1,
     .valid.max_access_size = 4,
@@ -2931,16 +3108,32 @@ static void nikon_d850_init(MachineState *machine)
          * instead of writing them before the guest clears the heap. */
         if (g_getenv("D850_HEAP_FIXTURE")) {
             memory_region_init_io(&s->heap_fixture, OBJECT(s),
-                                  &d850_heap_fixture_ops, s,
-                                  "nikon-d850.heap-fixture", 4);
+                                  &d850_heap_large_ops, s,
+                                  "nikon-d850.heap-large", 4);
             memory_region_add_subregion_overlap(sysmem, 0x800EA064,
                                                 &s->heap_fixture, 3);
-            memory_region_init_alias(&s->heap_fixture_small, OBJECT(s),
-                                     "nikon-d850.heap-fixture-small",
-                                     &s->heap_fixture, 0, 4);
+            memory_region_init_io(&s->heap_fixture_small, OBJECT(s),
+                                  &d850_heap_small_ops, s,
+                                  "nikon-d850.heap-small", 4);
             memory_region_add_subregion_overlap(sysmem, 0x800EA060,
                                                 &s->heap_fixture_small, 3);
-            info_report("nikon-d850: heap fixture at large-bin head");
+            info_report("nikon-d850: heap fixture at small/large bin heads");
+        }
+        if (g_getenv("D850_SVC_PROBE")) {
+            memory_region_init_io(&s->svc_table_probe, OBJECT(s),
+                                  &d850_svc_table_ops, s,
+                                  "nikon-d850.svc-table-probe", 0x1E00);
+            memory_region_add_subregion_overlap(sysmem, 0x800F6CB0,
+                                                &s->svc_table_probe, 4);
+            info_report("nikon-d850: service table probe at 0x800F6CB0");
+        }
+        if (g_getenv("D850_SVC_HDR_PROBE")) {
+            memory_region_init_io(&s->svc_hdr_probe, OBJECT(s),
+                                  &d850_svc_hdr_ops, s,
+                                  "nikon-d850.svc-hdr-probe", 0x40);
+            memory_region_add_subregion_overlap(sysmem, 0x8007C6E8,
+                                                &s->svc_hdr_probe, 4);
+            info_report("nikon-d850: service header probe at 0x8007C6E8");
         }
         if (s->pool_cursor) {
             stl_le_p((uint8_t *)memory_region_get_ram_ptr(&s->dram8000) +

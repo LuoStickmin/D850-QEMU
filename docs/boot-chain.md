@@ -41,7 +41,14 @@
 2. `0x4002DFC0/0x4002E070/...` 在全镜像中只出现一次（就在向量表里），
    镜像内没有把代码拷到 `0x40000000` 的循环。拷贝者只能是 boot ROM。
 
-## 2. reset 字 `0x1037CBA8` 是服务 sled
+## 2. reset 字 `0x1037CBA8` 是服务 sled（**已作废**）
+
+> ⚠️ **本节结论已作废（2026-11-28/30 更正）**：按正确基址
+> `payload-base=0x10020000`，file `0x35CBA8` 是真正的
+> `ldr pc,[pc,#0x4f0]` → `0x1037CBB0` reset handler，不是 sled。
+> 下面这段是按旧基址 `0x10000000` 读 file `0x37CBA8` 得到的错误对照，
+> 仅保留作历史记录。真实 reset 的证据见
+> [../evidence/bootrom-base.md](../evidence/bootrom-base.md)。
 
 ```text
 0x1037cba8  020000ea  b     0x1037cbb8

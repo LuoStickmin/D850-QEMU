@@ -29,7 +29,7 @@ Out of scope: CMOS/ISP/storage/UI emulation, repacking, signatures, upgrade
 containers, and any claim of natural power-on. Entry, stack and page tables are
 host-assisted and labelled as such.
 
-## Status (2026-12-12)
+## Status (2026-12-14)
 
 | Item | Status |
 | --- | --- |
@@ -38,16 +38,16 @@ host-assisted and labelled as such.
 | Reset word `0x1037CBA8` | real reset handler (file `0x35CBA8`: `ldr pc` -> `msr cpsr` -> cache off); the MIDR gate passes with `midr=0x000FC0F4` (`0x410FC0F4` works too) |
 | M1: MMU/bootarg | secure `TTBR0=0x10389000`; virtual `0x400E8450` -> physical `0x800E8450`; bootarg alias added |
 | WFE / rendezvous / doorbell | `0xE320F002` is WFE; `0x1037CC84` polls bootpeer `0x800E845C/60`, `0x1037D088/70C` poll `0x513404EC`; `D850_DOORBELL=1` logs doorbell writes at VA `0x512D0000` / PA `0x912D0000` (stock writes 0 at `0x1037CC40`). See [evidence/wfe-doorbell.md](evidence/wfe-doorbell.md) |
-| M2: T-Kernel entry | T-Kernel is located in the `0x40000000` window; stock reaches stage-2 and issues two `svc #4`. `D850_HEAP_FIXTURE=1` gets past `init_kernel` into `start_system`, but the second `0x400141A6 alloc(0x1FF0)` then fails on CPU0; T-Kernel is still not entered |
+| M2: T-Kernel entry | T-Kernel is located in the `0x40000000` window; stock reaches stage-2 and issues two `svc #4`. `D850_HEAP_FIXTURE=1` gets past `init_kernel` into `start_system`, and the independent head state machine lets the second `0x400141AA` succeed; it now stops at start_system `0xFFD70000`, T-Kernel still not entered |
 | **`VA 0xC` data fault** | fixed: `[0x400E8464]` was a null object pointer and `str r3,[r0,#0xC]` executed; always aliasing PA `0x800E8464` to `[0x8007C3D0]` removes `DFAR=0xC`. Register-level evidence: [evidence/d850-0xc.md](evidence/d850-0xc.md) |
-| **Current blocker: real allocator bin** | heap setup/pool check is fine (~17k pages), but stock's large bin is empty. The fixture advances two allocation rounds; the second `0x400141A6 alloc(0x1FF0)` now exhausts nodes in CPU0's `0x40018A2A/0x400190xx` traversal. Fresh-node-per-read and same-node replay both fail; the next step is a real bin/page-pool/block-splitting model. See [evidence/heap-fixture.md](evidence/heap-fixture.md) |
-| Heap fixture result | 8 safe nodes make `alloc(0x2FF0)` return `0x400EF000` and the `0x4000E6A6` flags check pass; two more 0x1000 nodes let the `0x4B0` service-table allocation pass. The second `0x1FF0` still fails; 16 arbitrary nodes still exhaust in the allocator, and replaying one node causes 6536 exceptions. See [evidence/heap-fixture.md](evidence/heap-fixture.md) |
+| **Current blocker: service 0x28 (entry/base verified, dispatcher still fails)** | runtime probes confirm `[0x4007C6F0]=0x400F6CB0` and that `0x40012D46` writes `0x103A49F0` to entry 0x28 `[entry+4]` at 0x400F7674; service 0x28 still returns 0xFFD70000. Next: capture `r4/[r4+4]` at 0x40012FCE; the 8s probe run did not reach the failure, so this does not show it is gone. See [evidence/heap-fixture.md](evidence/heap-fixture.md) |
+| Heap fixture result | 8 safe nodes make the first `alloc(0x2FF0)` return `0x400EF000`; the independent head state machine lets the second `0x400141AA` return `0x400F28B8`. The run still ends at monitor, now at start_system `0xFFD70000`; the real splitter/page pool and the 0xFFD70000 source still need tracing. See [evidence/heap-fixture.md](evidence/heap-fixture.md) |
 | Single/dual core | `-smp 2` is the stock main line: stage-2 + two SVCs. `-smp 1` is a control that stops in the payload timer init waiting for the peer |
-| Boot monitor / shell | now an explicit call after the init_kernel failure; the command table `0x4007C3B8` only holds `Help/H/0x40001FD3`; there is no `boot`/`load`/`init` command |
+| Boot monitor / shell | currently entered after start_system fails and prints the error; the command table `0x4007C3B8` only holds `Help/H/0x40001FD3`; there is no `boot`/`load`/`init` command |
 | `console=on` fixture | prints `TM> Help`, but it fabricates device objects and diverts boot into a different init path; `!ERROR! init_kernel` is most likely a fixture side effect ([evidence/console-side-effects.md](evidence/console-side-effects.md)) |
 | Cold-jump matrix | `init_kernel`/`init2/3`/FirstLoad cold jumps all fail or land in the exception vectors ([evidence/entry-path-matrix.md](evidence/entry-path-matrix.md)) |
 | Unmodelled MMIO | only 6 left on the stock path: `0x51000020`, `0x51200010/14/18`, `0x512D0000`, `0x5E0014EC` |
-| CPU | LPAE (`mcrr` writes TTBR); the real reset needs `midr=0x000FC0F4` to pass the MIDR gate |
+| CPU | LPAE (`mcrr` writes TTBR); the real-reset MIDR gate passes with either `0x410FC0F4` or `0x000FC0F4` |
 | M-core `nikon-d850-mcore` (a1330) | boots through reset/clock/command blocks to idle `0xC05E`; no exception, no console TX found |
 | Display code (static) | `b1330` contains `PLL_LCD`/`TFT`/`EGL`/`DMP`/`HDMI`/menu strings |
 | GUI / LCD | no firmware framebuffer writes; QEMU has only a host-side PPM dump (test card: [docs/display.md](docs/display.md)) |
@@ -56,9 +56,10 @@ host-assisted and labelled as such.
 
 In one sentence: **M1 is done; the `VA 0xC` fault is fixed by the `0x800E8464`
 alias and stock reaches stage-2 plus two `svc #4`. The heap fixture advances
-`init_kernel` into `start_system`; the current blocker is the second
-`0x400141A6 alloc(0x1FF0)` on CPU0, where the real allocator bin has no block.
-The next step is a real bin/page-pool/splitting model, not more arbitrary nodes.**
+`init_kernel` into `start_system`; the independent head state machine lets the
+second `0x400141AA` succeed. At runtime `0x40012D46` initializes service-0x28
+entry `[entry+4]` to `0x103A49F0`, yet the dispatcher still returns
+`0xFFD70000`; the next step is a call-time capture.**
 
 > **Base correction (2026-11-28)**: the payload base is `0x10020000`, not
 > `0x10000000`. Code addresses written `0x1035xxxx`/`0x1038xxxx` are old labels;

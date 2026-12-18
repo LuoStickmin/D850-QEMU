@@ -4,6 +4,11 @@
 > allocator internals and the **verified free-block node layout**, plus one
 > successful "inject a free block -> alloc returns a block -> boot continues"
 > experiment.
+>
+> **2026-12-14 correction**: the later "0x1FF0 request" noted at the end of
+> §5 is context-unconfirmed; the allocator head read has r7=`0xD3`, not
+> `0x1FF0`. See [heap-fixture.md](heap-fixture.md) §7.11. This page is kept
+> as the historical trace.
 
 ## 1. Trigger chain (recap)
 

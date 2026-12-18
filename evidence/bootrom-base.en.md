@@ -111,7 +111,7 @@ most likely the same shift. It has since been re-tested: see §5.
 | `0x1037CC0C` | `0x1037CC0C` | MIDR gate (**already correct**: derived from the reset word) |
 | `0x1035F7A0` (segment table) | `0x1037F7A0` | first segment record |
 | `0x10383400` (second table) | `0x103A3400` | file 0x383400 |
-| `0x10235618` | same bytes (file `0x235618`), correct VA `0x10435618` | cp1 instruction |
+| `0x10235618` | `0x10235618` (file `0x215618`) | cp1 instruction; the old `0x10435618` entry conflicts with §2.5/`m2-rerun`, **pending verification** |
 
 **Two kinds of address.** The table applies to *labels of code/data
 locations*. Literal constants stored in the image do **not** shift:

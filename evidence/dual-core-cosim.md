@@ -1,5 +1,11 @@
 # 双核 co-sim：共享文件 mailbox 已打通（2026-12-01）
 
+> ⚠️ **2026-12-14 历史说明**：本文是 2026-12-01 起的 co-sim 日志合集，
+> 其中早期的 `DFAR=0xC`、`0xFFF50000`、mailbox 假设都已被后续证据修正。
+> 最新状态以 [../README.md](../README.md)、[../CHANGELOG.md](../CHANGELOG.md)、
+> [heap-fixture.md](heap-fixture.md) 和 [wfe-doorbell.md](wfe-doorbell.md) 为准；
+> 本文保留为过程记录。
+
 ## 结论
 
 共享内存管道已经能在两个 QEMU 进程之间工作：

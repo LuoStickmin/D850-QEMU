@@ -121,13 +121,15 @@ cmp r1,#4
 bne 0x1037D040
 ```
 
-Cortex-A15 的 MIDR 不满足这个 gate，所以真实 reset 停在 WFI，没走到
-`0x40028FF8`。host-assisted init 绕过了这个 CPU-ID gate。
+Cortex-A15 的 MIDR 可以通过这个 gate：后续复核表明
+`midr=0x410FC0F4` 和 `0x000FC0F4` 都能过，真实 reset 能继续到
+`0x40028FF8` stage-2 和 monitor；本节早期的“停在 WFI”结论已撤回。
 
 ## 6. 结论
 
 - **入口就是 `0x40028FF8`，ARM 代码，源文件偏移 `0x17B7288`**。
 - 之前 alt 的 data abort 是 `0x20000` 偏移错误，不是入口本身错。
-- 现在 stage-2 已执行并写 `0xC0111450/...`；下一个真正的阻塞是真实 reset 的
-  MIDR gate（用 `midr=0x410FC0F4` 可过），以及 payload 基址要从
-  `0x10000000` 改成 `0x10020000`（见 [bootrom-base.md](bootrom-base.md)）。
+- 现在 stage-2 已执行并写 `0xC0111450/...`；真实 reset 的 MIDR gate 已确认
+  可通过（`0x410FC0F4`/`0x000FC0F4` 都行），不是当前阻塞；
+  payload 基址要从 `0x10000000` 改成 `0x10020000`
+  （见 [bootrom-base.md](bootrom-base.md)）。

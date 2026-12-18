@@ -1,5 +1,151 @@
 # Changelog
 
+## 1.1.46 — 2026-12-17
+
+Add a runtime probe for the service-table base pointer.
+
+- A second env-gated probe over PA 0x8007C6E8 logs reads of `[+8]`.
+- During table initialization `[0x4007C6F0]=0x400F6CB0` with r0=0x28;
+  0x40012D46 then writes 0x103A49F0 to 0x400F7674.
+- With probes, 8s reaches only two 0x40012F60 hits and no 0x4000444A;
+  the run is likely slowed, so this does not show the failure is gone.
+- Next: use a breakpoint or longer run at 0x40012FCE for service 0x28.
+- Evidence: [evidence/heap-fixture.md](evidence/heap-fixture.md) §16.
+
+## 1.1.45 — 2026-12-16
+
+Runtime service table probe contradicts the post-boot zero snapshot.
+
+- Added an env-gated transparent probe over PA 0x800F6CB0.
+- `0x40012D46` writes 0x103A49F0 to 0x400F7674, so entry 0x28's expected
+  field is initialized at runtime.
+- The all-zero post-boot QMP read was not the call-time state.
+- Service 0x28 still returns 0xFFD70000; next capture r4/[r4+4] and the table
+  pointer at call time, not after boot.
+- Evidence: [evidence/heap-fixture.md](evidence/heap-fixture.md) §15.
+
+## 1.1.44 — 2026-12-15
+
+Do not over-interpret the post-boot service-table snapshot.
+
+- QMP after boot reads all entries 0x8/9/0x11/0x28 as zero.
+- Services 0x8/0x9/0x11 previously passed the dispatcher, so a post-boot
+  snapshot does not prove the runtime entry was zero.
+- Payload data at VA 0x117C12F4 contains 0x400F6CB0 and 0x103A49F0, suggesting
+  a service-table template; runtime r4/[entry] capture is required.
+- Next: trace 0x40012F60..0x40012FDC for service 0x28 and compare with 0x8.
+- Evidence: [evidence/heap-fixture.md](evidence/heap-fixture.md) §14.
+
+## 1.1.43 — 2026-12-15
+
+Service 0x28's table entry is empty.
+
+- QMP: max=0x78, table base=0x400F6CB0; entry 0x28 is at 0x400F7670 and is
+  all zero.
+- The dispatcher expects `[entry+4] == 0x103A49F0`; zero causes 0xFFD70000.
+- Next: find who initializes 0x400F6CB0 / entry 0x28 and the source of the
+  0x103A49F0 object.
+- Evidence: [evidence/heap-fixture.md](evidence/heap-fixture.md) §13.
+
+## 1.1.42 — 2026-12-15
+
+Locate 0xFFD70000 in the service dispatcher.
+
+- 0x101E1648 is a veneer to 0x40012F05.
+- The caller passes r0=0x28 and a request structure at sp+0x38.
+- 0x40012F04 loads r7=0xFFD70000 and returns it when the service-table
+  check against 0x103A49F0 fails.
+- Next: inspect [0x4007C6E8+8], entry 0x28 and the 0x103A49F0 contract.
+- Evidence: [evidence/heap-fixture.md](evidence/heap-fixture.md) §12.
+
+## 1.1.41 — 2026-12-15
+
+Trace 0xFFD70000 into the payload start_system init.
+
+- `0x40004446` -> `0x40018988` -> veneer `0x4001781C` -> `0x100219F3`.
+- `0x10021A20` allocates 0x2C successfully; the next call
+  `0x10021A86 -> 0x10021B98 -> 0x101E1648` returns 0xFFD70000.
+- Next target is `0x101E1648`.
+- Evidence: [evidence/heap-fixture.md](evidence/heap-fixture.md) §11.
+
+## 1.1.40 — 2026-12-14
+
+The stateful head fixture gets past the second allocation.
+
+- Second 0x400141AA returns 0x400F28B8 (first 0x400EF000); service
+  allocation and 0x400043F8 pass.
+- New failure: 0x4000444A/4E returns 0xFFD70000, printed as
+  !ERROR! start_system from 0x4002C9AC.
+- Current blocker moves from CPU0 bin exhaustion to start_system's
+  0xFFD70000 path.
+- Evidence: [evidence/heap-fixture.md](evidence/heap-fixture.md) §10.
+
+## 1.1.39 — 2026-12-14
+
+Implement a stateful small/large heap-head fixture.
+
+- Separate 4-byte MemoryRegions for 0x800EA060 and 0x800EA064, each with
+  current head/live state.
+- Reads reuse the current block; guest writes update/remove the head;
+  observed small-head writes to internal nodes such as 0x400F1FF8.
+- Run still ends at monitor with only one 0x400141AA hit; no new successful
+  allocation. The state machine alone does not replace the real bin/splitter.
+- Evidence: [evidence/heap-fixture.md](evidence/heap-fixture.md) §9.
+
+## 1.1.38 — 2026-12-14
+
+Verify two independent heap-head regions.
+
+- Map 0x800EA060 and 0x800EA064 as separate 4-byte MemoryRegions with
+  independent small/large callbacks.
+- Observed small write, large write and large read with addr=0, size=4,
+  cpu=0; both regions are hit and distinguishable.
+- This was a diagnostic mapping returning the sentinel; it is not the final
+  fixture. Next: per-head current block and guest-write state.
+- Evidence: [evidence/heap-fixture.md](evidence/heap-fixture.md) §8.
+
+## 1.1.37 — 2026-12-14
+
+Second documentation audit pass (52 Markdown files read).
+
+- README CPU rows: both MIDR values pass; date to 2026-12-14.
+- `evidence/d850-reset.md`: whole page marked obsolete (old-base sled).
+- `evidence/heap-fixture.md`: §7.6/§7.8 marked superseded by §7.11.
+- `evidence/bootrom-base.md`/`.en.md`: mark the conflicting
+  `0x10435618/file 0x235618` row as pending verification.
+- `docs/status.md`: mark the 2026-11-30 banner as historical; update
+  CHANGELOG range to 1.1.37.
+- `docs/display.md`: mark §3.1/§6 base as old and +0x20000.
+- Evidence indexes: date and heap-fixture wording.
+- No behavior change.
+
+## 1.1.36 — 2026-12-14
+
+Audit historical docs/evidence for superseded claims.
+
+- `docs/boot-chain.md` §2: mark the old "reset is a service sled" conclusion
+  as withdrawn; the correct-base reset handler is real.
+- `docs/bootrom.md` / `evidence/bootrom-correct-stage2.md`: withdraw the
+  "Cortex-A15 MIDR fails the gate" claim; both MIDR values pass.
+- `docs/display.md`: add a 2026-12-14 banner; the boot has advanced but display
+  is still unreached.
+- `docs/status.md` and evidence indexes: replace the unverified
+  `alloc(0x1FF0)` wording with the CPU0 bin-exhaustion/context-unconfirmed
+  description.
+- Add historical banners to `dual-core-cosim.md` and `heap-alloc.md` where
+  later evidence supersedes their conclusions.
+- No behavior change.
+
+## 1.1.35 — 2026-12-14
+
+Withdraw the 0x1FF0 allocation-size claim.
+
+- At the allocator head read, CPU0 has `r7=0xD3`, not `0x1FF0`.
+- `0x1FF0` only appeared at the context-unconfirmed second `0x400141AA` hit.
+- Current blocker is CPU0 exhausting the bin traversal, not a verified
+  `alloc(0x1FF0)`.
+- Update README/evidence wording; no behavior change.
+
 ## 1.1.34 — 2026-12-13
 
 Confirm the heap fixture's actual head read.

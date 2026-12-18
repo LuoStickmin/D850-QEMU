@@ -181,9 +181,10 @@ Fenestra live delta 把文件偏移钉在 `0x178E290`/`0x17BD380`（不是早先
   `payload-base=0x10000000` 造成的偏移算到了它头上，详见
   [evidence/bootrom-base.md](../evidence/bootrom-base.md)。
 
-真实 reset（`entry=0x1037CBA8`、`payload-base=0x10020000`）则停在
-`0x1037CC0C` 的 MIDR gate，转到 `0x1037D040` 的 WFI；Cortex-A15 的 MIDR
-不满足 gate。
+真实 reset（`entry=0x1037CBA8`、`payload-base=0x10020000`）可越过
+`0x1037CC0C` 的 MIDR gate：`midr=0x410FC0F4` 和 `0x000FC0F4` 都能过，
+随后到 `0x40028FF8` stage-2 和 monitor。MIDR 不是当前阻塞；以正确基址
+运行时的 monitor 已属于后续路径。
 
 详见 [evidence/bootrom-correct-stage2.md](../evidence/bootrom-correct-stage2.md)；
 早期 ALT 结果 [evidence/bootrom-alt-stage2.md](../evidence/bootrom-alt-stage2.md)

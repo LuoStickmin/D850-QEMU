@@ -1,19 +1,24 @@
 # D850-QEMU 状态（2026-11-16，历史记录）
 
-> ⚠️ **2026-12-12 当前状态**（本节优先于下文历史记录）：
+> ⚠️ **2026-12-15 当前状态**（本节优先于下文历史记录）：
 > `VA 0xC` 已由 `0x800E8464 -> [0x8007C3D0]` 的常量 alias 修掉；
 > `-smp 2` stock 已到 stage-2 并发 2 次 `svc #4`。`D850_HEAP_FIXTURE=1`
-> 已把 `init_kernel` 推进到 `start_system`，但第二次
-> `0x400141A6 alloc(0x1FF0)` 在 CPU0 的 allocator bin 遍历中失败。
+> 已把 `init_kernel` 推进到 `start_system`；独立 small/large head 状态机
+> 又让第二次 `0x400141AA` 返回 `0x400F28B8`。运行时探针抓到
+> `0x40012D46` 初始化 entry 0x28：`0x400F7674 = 0x103A49F0`；但
+> service 0x28 的 dispatcher 仍返回 `0xFFD70000`。post-boot QMP 全零
+> 不是调用时状态，下一步抓调用时 `r4/[r4+4]`。
 > 当前证据见 [../evidence/d850-0xc.md](../evidence/d850-0xc.md)、
 > [../evidence/svc-4.md](../evidence/svc-4.md)、
 > [../evidence/heap-fixture.md](../evidence/heap-fixture.md) 和
-> [../CHANGELOG.md](../CHANGELOG.md) 的 1.1.15–1.1.32。
+> [../CHANGELOG.md](../CHANGELOG.md) 的 1.1.15–1.1.45。
 > 下文 §1–§6 保留为 2026-11 的历史实验记录。
 
-> ⚠️ **2026-11-30 主线更新**：M1 已完成；stock 真实 reset 只到 boot monitor
-> `0x40002302`，没有自动进入 T-Kernel。`console=on` 的 `TM> Help` 和
-> `!ERROR! init_kernel` 是**伪造设备对象**带出来的旁路，不是 stock 行为。
+> ⚠️ **2026-11-30 主线更新（相对 12-14 已历史）**：当时 M1 已完成；stock 真实
+> reset 只到 boot monitor `0x40002302`。后续 12-04/12-14 已把 `VA 0xC` 修掉，
+> 并用 heap fixture 把 `init_kernel` 推进到 `start_system`；当前状态以本节
+> 上方的 12-14 banner 为准。`console=on` 的 `TM> Help` 和
+> `!ERROR! init_kernel` 仍是伪造设备对象带出来的旁路，不是 stock 行为。
 > 冷跳 `init_kernel`/FirstLoad 全部失败（[../evidence/entry-path-matrix.md](../evidence/entry-path-matrix.md)）。
 > 本文 §1–§6 是历史实验记录，当前状态以 [../README.md](../README.md)、
 > [../evidence/console-side-effects.md](../evidence/console-side-effects.md) 为准。

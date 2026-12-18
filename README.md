@@ -27,7 +27,7 @@ Nikon D850（EXPEED 5 / E5）固件研究用的 QEMU 验证原型：一个 `niko
 - 不提供签名、重打包或升级容器处理；
 - 不是自然上电启动：入口、栈、页表夹具都是主机侧辅助，结论按“辅助启动”标注。
 
-## 当前状态（2026-12-12）
+## 当前状态（2026-12-14）
 
 | 项目 | 状态 |
 | --- | --- |
@@ -36,16 +36,16 @@ Nikon D850（EXPEED 5 / E5）固件研究用的 QEMU 验证原型：一个 `niko
 | reset 字 `0x1037CBA8` | ✅ 真 reset handler：file `0x35CBA8` = `ldr pc` → `msr cpsr` → 关 cache；MIDR gate 用 `midr=0x000FC0F4`（`0x410FC0F4` 同样能过） |
 | M1：MMU/bootarg | ✅ 安全 `TTBR0=0x10389000`；虚拟 `0x400E8450` → 物理 `0x800E8450`，已加 bootarg 别名 |
 | WFE / rendezvous / doorbell | ⚠️ `0xE320F002` 是 WFE；`0x1037CC84` 轮询 bootpeer `0x800E845C/60`，`0x1037D088/70C` 轮询 `0x513404EC`；`D850_DOORBELL=1` 在 VA `0x512D0000` / PA `0x912D0000` 记录 doorbell 写（stock 在 `0x1037CC40` 写 0）。见 [evidence/wfe-doorbell.md](evidence/wfe-doorbell.md) |
-| M2：T-Kernel 入口 | ⚠️ T-Kernel 已在 `0x40000000` 窗内定位；stock 到 stage-2 + 2 次 `svc #4`。`D850_HEAP_FIXTURE=1` 已让 `init_kernel` 越过 allocator 并推进到 `start_system`，但随后第二次 `0x400141A6 alloc(0x1FF0)` 在 CPU0 失败；仍未进入 T-Kernel |
+| M2：T-Kernel 入口 | ⚠️ T-Kernel 已在 `0x40000000` 窗内定位；stock 到 stage-2 + 2 次 `svc #4`。`D850_HEAP_FIXTURE=1` 已让 `init_kernel` 越过 allocator 并推进到 `start_system`，独立 head 状态机又让第二次 `0x400141AA` 成功；当前停在 start_system `0xFFD70000`，仍未进入 T-Kernel |
 | **`VA 0xC` 数据异常** | ✅ 已修：`[0x400E8464]` 是空对象指针，代码执行 `str r3,[r0,#0xC]`；把 PA `0x800E8464` 始终 alias 到 `[0x8007C3D0]` 后 `DFAR=0xC` 消失。寄存器级证据见 [evidence/d850-0xc.md](evidence/d850-0xc.md) |
-| **当前主阻塞：allocator 真实 bin** | ⚠️ heap 初始化/池检查正常（~17000 页），但 stock 的大 bin 为空。fixture 已能推进两轮分配；当前卡在第二次 `0x400141A6 alloc(0x1FF0)`，CPU0 在 `0x40018A2A/0x400190xx` 耗尽节点。简单“每次读换节点/重复同一节点”都无效，下一步必须模拟真实 bin/页池与块切分。见 [evidence/heap-fixture.md](evidence/heap-fixture.md) |
-| heap fixture 结果 | ⚠️ 8 个安全节点让 `alloc(0x2FF0)` 返回 `0x400EF000`，`0x4000E6A6` flags 检查通过；再补两个 0x1000 节点可让服务表 `0x4B0` 分配通过。但第二次 `0x1FF0` 仍失败；扩展到 16 个任意节点仍在 allocator 遍历中耗尽，且同一节点重复返回会造成 6536 次异常。见 [evidence/heap-fixture.md](evidence/heap-fixture.md) |
+| **当前主阻塞：service 0x28（entry/基址已验证，dispatcher 仍失败）** | ⚠️ 运行时探针确认表基址 `[0x4007C6F0]=0x400F6CB0`，且 `0x40012D46` 把 entry 0x28 的 `[entry+4]`（`0x400F7674`）写成 `0x103A49F0`；但 service 0x28 仍返回 `0xFFD70000`。下一步在调用 `0x40012FCE` 时抓 `r4/[r4+4]`；带 probe 的 8s 运行未到失败点，不能据此说失败消失。见 [evidence/heap-fixture.md](evidence/heap-fixture.md) |
+| heap fixture 结果 | ⚠️ 8 个安全节点让第一次 `alloc(0x2FF0)` 返回 `0x400EF000`；独立 head 状态机又让第二次 `0x400141AA` 返回 `0x400F28B8`。但 runtime 仍到 monitor，当前停在 start_system `0xFFD70000`；还需要查真实块切分/页池和 0xFFD70000 来源。见 [evidence/heap-fixture.md](evidence/heap-fixture.md) |
 | 单核/双核 | ✅ `-smp 2` 是 stock 主线：到 stage-2 + 2 次 SVC；`-smp 1` 是对照，停在 payload 的 timer 初始化段（等 peer） |
-| boot monitor / shell | ⚠️ 现在是 init_kernel 失败后主动调用；命令表 `0x4007C3B8` 只有 `Help/H/0x40001FD3`，没有 `boot`/`load`/`init` 命令 |
+| boot monitor / shell | ⚠️ 当前是 start_system 失败后打印错误并进 monitor；命令表 `0x4007C3B8` 只有 `Help/H/0x40001FD3`，没有 `boot`/`load`/`init` 命令 |
 | console=on 夹具 | ⚠️ 能打印 `TM> Help`，但它伪造设备对象，会把 boot 带进另一条 init 路径；`!ERROR! init_kernel` 很可能是夹具副作用（[evidence/console-side-effects.md](evidence/console-side-effects.md)） |
 | 冷跳矩阵 | ❌ `init_kernel`/`init2/3`/FirstLoad 裸跳全部失败或落异常向量（[evidence/entry-path-matrix.md](evidence/entry-path-matrix.md)） |
 | 未建模 MMIO | ✅ 当前 stock 路径只剩 6 个：`0x51000020`、`0x51200010/14/18`、`0x512D0000`、`0x5E0014EC` |
-| CPU 假设 | ✅ LPAE（`mcrr` 写 TTBR）；真实 reset 需 `midr=0x000FC0F4` 才过 MIDR gate |
+| CPU 假设 | ✅ LPAE（`mcrr` 写 TTBR）；真实 reset 的 MIDR gate 用 `0x410FC0F4` 或 `0x000FC0F4` 都能过 |
 | M-core `nikon-d850-mcore`（a1330） | ✅ 跑过 reset/时钟/命令块，停在 idle `0xC05E`；无异常，未找到 console TX |
 | 显示代码（静态） | ✅ `b1330` 内有 `PLL_LCD`/`TFT`/`EGL`/`DMP`/`HDMI`/菜单字符串 |
 | GUI / LCD | ❌ 固件仍未写 framebuffer；QEMU 只有 host-side PPM dump（测试卡见 [docs/display.md](docs/display.md)） |
@@ -53,9 +53,10 @@ Nikon D850（EXPEED 5 / E5）固件研究用的 QEMU 验证原型：一个 `niko
 | 真机验证 | ❌ 本原型不产生可刷写镜像，也没有实机记录 |
 
 一句话：**M1 已完成；`VA 0xC` 已由 `0x800E8464` alias 修掉，stock 已到 stage-2 +
-2 次 `svc #4`。heap fixture 已把 `init_kernel` 推进到 `start_system`，当前阻塞是
-第二次 `0x400141A6 alloc(0x1FF0)`：CPU0 在真实 allocator bin 里找不到块。下一步
-是实现真实的 bin/页池/切分模型，而不是继续加任意节点。**
+2 次 `svc #4`。heap fixture 已把 `init_kernel` 推进到 `start_system`；独立
+small/large head 状态机已让第二次 `0x400141AA` 成功。当前 service 0x28 的
+entry 0x28 在运行时已被 `0x40012D46` 初始化为 `0x103A49F0`，但 dispatcher
+仍返回 `0xFFD70000`；下一步抓调用时现场。**
 
 > ⚠️ **基址更正（2026-11-28）**：payload 基址是 `0x10020000`，不是 `0x10000000`。
 > 本文里带 `0x1035xxxx`/`0x1038xxxx` 的**代码地址**是旧标注，一律 +`0x20000`；
