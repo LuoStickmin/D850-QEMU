@@ -35,6 +35,7 @@ host-assisted and labelled as such.
 | --- | --- |
 | `nikon-d850` machine | done; builds and runs on QEMU 11.1.0 |
 | Image load | `b1330_131.bin` (25,671,414 B); payload base **`0x10020000`** (Fenestra base, file 0 = VA `0x10020000`) - see [evidence/bootrom-base.md](evidence/bootrom-base.md) |
+| Fenestra loader v3 | Verified by decrypted diff: all patches are in **b1330** (A-core main), full offset `0x545A1F` (b1330-relative `0x360040`); 20 ranges / 221 B; no changes in a1330/wma/tpj; see [evidence/working-loader.md](evidence/working-loader.md) |
 | Reset word `0x1037CBA8` | real reset handler (file `0x35CBA8`: `ldr pc` -> `msr cpsr` -> cache off); the MIDR gate passes with `midr=0x000FC0F4` (`0x410FC0F4` works too) |
 | M1: MMU/bootarg | secure `TTBR0=0x10389000`; virtual `0x400E8450` -> physical `0x800E8450`; bootarg alias added |
 | WFE / rendezvous / doorbell | `0xE320F002` is WFE; `0x1037CC84` polls bootpeer `0x800E845C/60`, `0x1037D088/70C` poll `0x513404EC`; `D850_DOORBELL=1` logs doorbell writes at VA `0x512D0000` / PA `0x912D0000` (stock writes 0 at `0x1037CC40`). See [evidence/wfe-doorbell.md](evidence/wfe-doorbell.md) |

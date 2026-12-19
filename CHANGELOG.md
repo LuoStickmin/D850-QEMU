@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.1.47 — 2026-12-19
+
+Correct the D850 Fenestra loader attribution and record the actual v3 diff.
+
+- Decrypt `D850_0131_FLASHED_WORKING_LOADER.bin` with `key_all.json`;
+  plaintext SHA-256 matches `07dcfcfa...237b7e06`.
+- Compare with stock `D850_0131.dec`: 20 ranges / 221 B.
+- All content changes are in **b1330** (A-core main): `0x2689BB`, injected
+  loader at `0x545A1F` (b1330-relative `0x360040`), table bytes
+  `0x546E07/0x546E0F`, and `0x1A610F3`.
+- a1330 (M-core), wma and tpj have no content differences. The old
+  "patch is in wma / b1330 unchanged" statement was wrong.
+- `CORE.WLM` supplied with the working loader is 2780 B, SHA-256
+  `dd359a52...8994de`, header `WLM1`, strings `Fenestra Core Menu` /
+  `Fenestra Core v2` / `B:\FENESTRA\BOOT.LOG`.
+- Evidence: [evidence/working-loader.md](evidence/working-loader.md).
+
 ## 1.1.46 — 2026-12-17
 
 Add a runtime probe for the service-table base pointer.

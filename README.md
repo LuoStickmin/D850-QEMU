@@ -33,6 +33,7 @@ Nikon D850（EXPEED 5 / E5）固件研究用的 QEMU 验证原型：一个 `niko
 | --- | --- |
 | 机器 `nikon-d850` | ✅ 已写并在 QEMU 11.1.0 上编译、实跑 |
 | 镜像装入 | ✅ `b1330_131.bin`（25,671,414 B）；payload 基址 **`0x10020000`**（Fenestra 基址，file 0 = VA `0x10020000`），见 [evidence/bootrom-base.md](evidence/bootrom-base.md) |
+| Fenestra loader v3 | ✅ 实际解密对比：补丁全在 **b1330**（A-core 主模块），full offset `0x545A1F`（b1330 内 `0x360040`）；20 段/221 B；a1330/wma/tpj 无差异；详见 [evidence/working-loader.md](evidence/working-loader.md) |
 | reset 字 `0x1037CBA8` | ✅ 真 reset handler：file `0x35CBA8` = `ldr pc` → `msr cpsr` → 关 cache；MIDR gate 用 `midr=0x000FC0F4`（`0x410FC0F4` 同样能过） |
 | M1：MMU/bootarg | ✅ 安全 `TTBR0=0x10389000`；虚拟 `0x400E8450` → 物理 `0x800E8450`，已加 bootarg 别名 |
 | WFE / rendezvous / doorbell | ⚠️ `0xE320F002` 是 WFE；`0x1037CC84` 轮询 bootpeer `0x800E845C/60`，`0x1037D088/70C` 轮询 `0x513404EC`；`D850_DOORBELL=1` 在 VA `0x512D0000` / PA `0x912D0000` 记录 doorbell 写（stock 在 `0x1037CC40` 写 0）。见 [evidence/wfe-doorbell.md](evidence/wfe-doorbell.md) |
