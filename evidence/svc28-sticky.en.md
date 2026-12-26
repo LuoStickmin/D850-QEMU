@@ -1,4 +1,4 @@
-# (EN) service 0x28: sticky marker passes the check; next error is 0xFFD60000
+# service 0x28: sticky marker passes the check; next error is 0xFFD60000 (2026-12-26)
 
 > Probe on 1.1.47 + local fixture changes.  env: `D850_HEAP_FIXTURE=1
 > D850_SERVICE_ACK=1 D850_SVC_STICKY=1 D850_POOL_END=0x40720000
@@ -60,3 +60,29 @@ The caller is payload code around 0x10021A94:
 
 Trace 0x10021A9C.. (0x1038B218 / 0x1002606A) to see which call returns
 0xFFD60000.  This is now the only failure left before start_system completes.
+
+
+## 5. Follow-up: the 0xFFD60000 comes from the second dispatcher 0x40011AEE
+
+The payload call at 0x10021A94 (blx 0x101E2074 -> ARM veneer -> 0x40011AEE,
+r0=1, r1=0x28, r2=sp+4) returns 0xFFD60000.
+
+At 0x40011B36 (after l 0x40021670):
+
+`	ext
+AT-B14 r0=1 r1=28
+AT-B36 r0=0 r4=400f7670 f4=103a4970 r1=80
+0x400f7670: 0x00000800 0x103a4970 0x20000000 0x00001555
+`
+
+0x40011B36: cmp r0,#0; itte ne; ldrne r0,[r4,#4]; cmpne r0,#0;
+ldreq r7,=0xFFD60000; beq 0x40011B60 -> error because r0 (the bitmap test)
+is 0.
+
+0x40021670 is a bit test: r0 = bitmap pointer, r1 = bit index; returns
+(byte[r0 + (r1>>3)] & (0x80 >> (r1&7))).  Here r1 = sb = r0(entry)-1 = 0,
+r0 = [r7+4] with r7 = [0x40011C90] = 0x4007C6CC.
+
+So the second dispatcher rejects class 1 bit 0: the permission bitmap at
+[0x4007C6D0] does not have bit 0 set at this moment.  Next: dump
+[0x4007C6CC]/[0x4007C6D0] and the bitmap bytes; find who should set it.
