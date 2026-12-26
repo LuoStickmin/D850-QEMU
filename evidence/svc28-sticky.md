@@ -86,3 +86,33 @@ r0 = [r7+4] with r7 = [0x40011C90] = 0x4007C6CC.
 So the second dispatcher rejects class 1 bit 0: the permission bitmap at
 [0x4007C6D0] does not have bit 0 set at this moment.  Next: dump
 [0x4007C6CC]/[0x4007C6D0] and the bitmap bytes; find who should set it.
+
+
+## 6. Bitmap is also set then zeroed; bitmap sticky -> next failure DFAR=8
+
+Probe at 0x40021670: r0=0x400F52E0 (bitmap), r1=0, byte=0, mask=0x80.
+Registration object 0x4007C6CC: [0]=0x3C, [4]=0x400F52E0, [8]=0x400EA820,
+[0xC]=1, [0x14]=0x96, [0x18]=0x400F52E8; next struct at 0x4007C6E8 is the
+service table (0x78,0x10,0x400F6CB0,0x400F8AB0); then 0x4007C704 (0xC8...).
+
+Write watch on 0x400F52E0:
+
+`	ext
+BMW pc=40021652 val=80     (bit 0 set)
+BMW pc=1023562c val=0     (same zero-fill wipes it)
+BT  r0=400f52e0 r1=0 byte=0
+`
+
+So the class-1 bit is granted (0x40021652) and then wiped by the same
+alloc zero-fill.  Added the same sticky MMIO for 0x800F52E0 (D850_SVC_STICKY).
+
+- First try (4-byte-only ops): Data Abort DFAR=0x400F52E0 (the write is a
+  byte store).  Fixed the ops to accept 1..4 byte accesses.
+- After the fix: **no longer stops at start_system**: the flow returns to the
+  stage sequence (0x40004350..0x4000435A: stage 0x12 pass, stage 0x13
+  l 0x40017518) and then Data Abort DFAR=0x8 at 0x40017578 (the old
+  bump-pool memset path).
+
+=> bitmap sticky lets the second dispatcher pass and the boot moves on; the
+next blocker is the pool path invoked by 0x40017518 (stage 0x13).  Check the
+pool words (0x4007C564/568) at 0x40017578.

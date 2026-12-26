@@ -219,6 +219,7 @@ typedef struct NikonD850MachineState {
     MemoryRegion heap_fixture;
     MemoryRegion heap_fixture_small;
     MemoryRegion svc_marker_sticky;
+    MemoryRegion svc_bitmap_sticky;
     unsigned heap_fixture_reads;
     uint32_t heap_small_head;
     uint32_t heap_large_head;
@@ -449,6 +450,58 @@ static const MemoryRegionOps d850_svc_marker_ops = {
     .valid.max_access_size = 4,
     .endianness = DEVICE_LITTLE_ENDIAN,
 };
+
+static uint64_t d850_svc_bitmap_read(void *opaque, hwaddr addr, unsigned size)
+{
+    NikonD850MachineState *s = opaque;
+    uint8_t *dram = memory_region_get_ram_ptr(&s->dram8000);
+    uint8_t *p = dram + 0xF52E0 + addr;
+
+    switch (size) {
+    case 1:
+        return ldub_p(p);
+    case 2:
+        return lduw_le_p(p);
+    default:
+        return ldl_le_p(p);
+    }
+}
+
+static void d850_svc_bitmap_write(void *opaque, hwaddr addr, uint64_t value,
+                                  unsigned size)
+{
+    NikonD850MachineState *s = opaque;
+    uint8_t *dram = memory_region_get_ram_ptr(&s->dram8000);
+    uint8_t *p = dram + 0xF52E0 + addr;
+
+    /* class-1 permission bitmap: 0x40021652 sets bit 0 (0x80), the alloc
+     * zero-fill wipes it.  Keep set bits sticky. */
+    if ((uint32_t)value == 0) {
+        return;
+    }
+    switch (size) {
+    case 1:
+        *p = (uint8_t)value;
+        break;
+    case 2:
+        stw_le_p(p, (uint16_t)value);
+        break;
+    default:
+        stl_le_p(p, (uint32_t)value);
+        break;
+    }
+}
+
+static const MemoryRegionOps d850_svc_bitmap_ops = {
+    .read = d850_svc_bitmap_read,
+    .write = d850_svc_bitmap_write,
+    .endianness = DEVICE_LITTLE_ENDIAN,
+    .valid.min_access_size = 1,
+    .valid.max_access_size = 4,
+    .impl.min_access_size = 1,
+    .impl.max_access_size = 4,
+};
+
 
 static uint64_t d850_svc_table_read(void *opaque, hwaddr addr, unsigned size)
 {
@@ -3177,6 +3230,13 @@ static void nikon_d850_init(MachineState *machine)
                                   "nikon-d850.svc-marker-sticky", 4);
             memory_region_add_subregion_overlap(sysmem, 0x800F7674,
                                                 &s->svc_marker_sticky, 4);
+            memory_region_init_io(&s->svc_bitmap_sticky, OBJECT(s),
+                                  &d850_svc_bitmap_ops, s,
+                                  "nikon-d850.svc-bitmap-sticky", 4);
+            memory_region_add_subregion_overlap(sysmem, 0x800F52E0,
+                                                &s->svc_bitmap_sticky, 4);
+            info_report("nikon-d850: class-1 permission bitmap sticky at "
+                        "0x800F52E0");
             info_report("nikon-d850: service-0x28 marker sticky at "
                         "0x800F7674");
         }
