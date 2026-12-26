@@ -218,6 +218,7 @@ typedef struct NikonD850MachineState {
     uint32_t doorbell_value;
     MemoryRegion heap_fixture;
     MemoryRegion heap_fixture_small;
+    MemoryRegion svc_marker_sticky;
     unsigned heap_fixture_reads;
     uint32_t heap_small_head;
     uint32_t heap_large_head;
@@ -416,6 +417,37 @@ static const MemoryRegionOps d850_heap_large_ops = {
     .valid.max_access_size = 4,
     .impl.min_access_size = 1,
     .impl.max_access_size = 4,
+};
+
+static uint64_t d850_svc_marker_read(void *opaque, hwaddr addr, unsigned size)
+{
+    NikonD850MachineState *s = opaque;
+    uint8_t *dram = memory_region_get_ram_ptr(&s->dram8000);
+
+    return ldl_le_p(dram + 0xF7674);
+}
+
+static void d850_svc_marker_write(void *opaque, hwaddr addr, uint64_t value,
+                                  unsigned size)
+{
+    NikonD850MachineState *s = opaque;
+    uint8_t *dram = memory_region_get_ram_ptr(&s->dram8000);
+
+    /* A later heap allocation's zero-fill clears the service-table entry
+     * marker at 0x400F7674.  Keep the marker sticky: ignore a zero write,
+     * pass every other write through. */
+    if ((uint32_t)value == 0) {
+        return;
+    }
+    stl_le_p(dram + 0xF7674, (uint32_t)value);
+}
+
+static const MemoryRegionOps d850_svc_marker_ops = {
+    .read = d850_svc_marker_read,
+    .write = d850_svc_marker_write,
+    .valid.min_access_size = 4,
+    .valid.max_access_size = 4,
+    .endianness = DEVICE_LITTLE_ENDIAN,
 };
 
 static uint64_t d850_svc_table_read(void *opaque, hwaddr addr, unsigned size)
@@ -3124,6 +3156,29 @@ static void nikon_d850_init(MachineState *machine)
             memory_region_add_subregion_overlap(sysmem, 0x800EA060,
                                                 &s->heap_fixture_small, 3);
             info_report("nikon-d850: heap fixture at small/large bin heads");
+        }
+        if (g_getenv("D850_SVC_RELOC")) {
+            /* Fixture-level table relocation.  The boot's heap hands out
+             * 0x400F7660 and the alloc wrapper's zero-fill wipes the 0x28
+             * entry marker at 0x400F7674.  The table base comes from one
+             * literal (0x40013064 -> 0x400F6CB0, end = base + 0x1E00 in the
+             * init at 0x40012D14), so point it at a scratch area instead. */
+            uint8_t *dram = memory_region_get_ram_ptr(&s->dram8000);
+            stl_le_p(dram + 0x13064, 0x40140000);
+            if (s->bootrom_ram) {
+                stl_le_p(s->bootrom_ram + 0x13064, 0x40140000);
+            }
+            info_report("nikon-d850: service table base literal -> "
+                        "0x40140000 (dram + bootrom)");
+        }
+        if (g_getenv("D850_SVC_STICKY")) {
+            memory_region_init_io(&s->svc_marker_sticky, OBJECT(s),
+                                  &d850_svc_marker_ops, s,
+                                  "nikon-d850.svc-marker-sticky", 4);
+            memory_region_add_subregion_overlap(sysmem, 0x800F7674,
+                                                &s->svc_marker_sticky, 4);
+            info_report("nikon-d850: service-0x28 marker sticky at "
+                        "0x800F7674");
         }
         if (g_getenv("D850_SVC_PROBE")) {
             memory_region_init_io(&s->svc_table_probe, OBJECT(s),
