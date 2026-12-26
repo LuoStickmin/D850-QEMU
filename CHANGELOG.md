@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.1.48 — 2026-12-26
+
+Service 0x28: the entry marker was zeroed by an allocation; sticky marker
+makes the check pass and exposes the next failure 0xFFD60000.
+
+- At 0x40012FCE the 0x28 entry (0x400F7670) had [entry+4]=0 while three
+  other entries carried 0x103A49F0.  The table init writes the marker
+  (0x40012D20 loop i=0..0x77, 0x40012D46), then the payload zero-fill
+  0x10235618 (called at 0x40018EFC after alloc 0x400189F4) zeroes 0xD0 bytes
+  at 0x400F7660 -> wipes 0x400F7674.
+- Cause: heap fixture nodes 0x400EB000 + i*0x4000 overlap the service table
+  0x400F6CB0..0x400F8AB0 (i=2, i=3).  Moving the nodes (skip to 0x400F9000)
+  was not enough: the guest small-bin head still walks 0x400F6440..0x400F7748.
+- D850_SVC_STICKY=1: 4-byte MMIO at 0x800F7674, reads from DRAM, zero writes
+  ignored.  All four 0x40012FCE checks now see 0x103A49F0; handler is called
+  and the dispatcher returns r5=0.
+- Next failure: 0x4000444A r0=0xFFD60000 (was 0xFFD70000) via the second
+  dispatcher 0x40011AEE (class 1, index 0x28): 0x40021670 is a bitmap test on
+  [0x4007C6D0] bit 0 -> returns 0 -> ldreq r7,0xFFD60000.
+- D850_SVC_RELOC (table base literal 0x40013064 -> 0x40140000) attempted and
+  abandoned: guest reads the bootrom RAM; patching both returns to DFAR=0x8.
+- Evidence: evidence/svc28-marker.md, evidence/svc28-sticky.md.
+
 ## 1.1.47 — 2026-12-19
 
 Correct the D850 Fenestra loader attribution and record the actual v3 diff.
