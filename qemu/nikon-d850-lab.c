@@ -321,7 +321,13 @@ static uint32_t d850_heap_fixture_next(NikonD850MachineState *s)
     if (s->heap_fixture_node_index >= 8) {
         return 0;
     }
-    node = 0x400EB000 + s->heap_fixture_node_index * 0x4000;
+    /* The old stride (0x400EB000 + i*0x4000) put nodes 2 and 3 on top of
+     * the service table (0x400F6CB0..0x400F8AB0); an allocation carved from
+     * them was zeroed and wiped the entry marker (0x400F7674 = 0x103A49F0),
+     * making service 0x28 fail.  Skip the table: continue at 0x400F9000. */
+    node = s->heap_fixture_node_index < 2
+        ? 0x400EB000 + s->heap_fixture_node_index * 0x4000
+        : 0x400F9000 + (s->heap_fixture_node_index - 2) * 0x4000;
     s->heap_fixture_node_index++;
     d850_heap_node(s, node, node + 0x4000);
     info_report("nikon-d850: heap fixture serve 0x%08x", node);
